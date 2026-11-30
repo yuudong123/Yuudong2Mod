@@ -380,6 +380,10 @@ namespace Yuudong2Mod
         public override void ExposeData()
         {
             base.ExposeData();
+            if (Scribe.mode == LoadSaveMode.Saving)
+            {
+                assists?.RemoveAll(pair => pair.Key == null || pair.Key.Destroyed || pair.Value == null);
+            }
             Scribe_Collections.Look(ref power, "power", LookMode.Reference, LookMode.Value, ref tmpFactionKeys, ref tmpPowerValues);
             Scribe_Collections.Look(ref lastSettlements, "lastSettlements", LookMode.Reference, LookMode.Value, ref tmpCountKeys, ref tmpCountValues);
             Scribe_Collections.Look(ref news, "news", LookMode.Value);

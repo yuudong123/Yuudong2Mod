@@ -394,6 +394,11 @@ namespace Yuudong2Mod.Rpg
                 StatPart_Rpg part = new StatPart_Rpg { effect = effect, parentStat = stat };
                 int index = stat.parts.FindIndex(p => p.priority < part.priority);
                 stat.parts.Insert(index < 0 ? stat.parts.Count : index, part);
+                if (stat.immutable)
+                {
+                    stat.immutable = false;
+                    stat.Worker.SetCacheability(false);
+                }
             }
         }
 
