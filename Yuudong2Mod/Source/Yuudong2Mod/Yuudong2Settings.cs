@@ -34,6 +34,7 @@ namespace Yuudong2Mod
         public const string CaravanArrivalSpot = "CaravanArrivalSpot";
         public const string TradeShipDropSpot = "TradeShipDropSpot";
         public const string TradeStockBoost = "TradeStockBoost";
+        public const string UraniumStock = "UraniumStock";
         public const string MapWideTradeBeacon = "MapWideTradeBeacon";
         public const string OrbitalTraderFrequency = "OrbitalTraderFrequency";
         public const string InsultFaction = "InsultFaction";
@@ -92,6 +93,7 @@ namespace Yuudong2Mod
         public const string InstalledPartsCount = "InstalledPartsCount";
         public const string WorkRouteOrder = "WorkRouteOrder";
         public const string SurgeryManager = "SurgeryManager";
+        public const string MiningExpedition = "MiningExpedition";
 
         public const string WorldPawnSleep = "WorldPawnSleep";
         public const string FastTickInterval = "FastTickInterval";
@@ -115,17 +117,18 @@ namespace Yuudong2Mod
         public const string RatkinDrawScaleFix = "RatkinDrawScaleFix";
         public const string RatkinShieldAnyWeapon = "RatkinShieldAnyWeapon";
         public const string PulseMinigunShieldBreak = "PulseMinigunShieldBreak";
+        public const string RatkinShieldLowShield = "RatkinShieldLowShield";
 
         public static readonly FeatureGroup[] Groups =
         {
             new FeatureGroup("Romance", AlwaysAcceptProposal, NoBreakup, SameBedLovin, NoRandomRelations, RomanceTweaks, ConsensualIncest),
-            new FeatureGroup("Colony", ShelfNoSlowdown, ShelfAcceptAll, NoMapEdgeLimit, CustomMapSize, PowerOnDemand, ReplaceStuff, GloomyWallReplace, RoomFood, MeatOptimization, SinglePlantTexture, RoofedScanning, NoFloorInfestation, EggSacTargeting, BenchApparelRepair, IngredientPlaceFix, LitterDecay, MultiHaul, RealisticRooms, BetterWorkbench, GeneRipper, MultiReinstall, MultiCopy, RebuildBills, InstalledPartsCount, WorkRouteOrder, SurgeryManager, GravshipNoRange, GravshipLaunchSiteExpiry, AnchorDeparture, LandOverWallAttachments, StackLimit),
+            new FeatureGroup("Colony", ShelfNoSlowdown, ShelfAcceptAll, NoMapEdgeLimit, CustomMapSize, PowerOnDemand, ReplaceStuff, GloomyWallReplace, RoomFood, MeatOptimization, SinglePlantTexture, RoofedScanning, NoFloorInfestation, EggSacTargeting, BenchApparelRepair, IngredientPlaceFix, LitterDecay, MultiHaul, RealisticRooms, BetterWorkbench, GeneRipper, MultiReinstall, MultiCopy, RebuildBills, InstalledPartsCount, WorkRouteOrder, SurgeryManager, MiningExpedition, GravshipNoRange, GravshipLaunchSiteExpiry, AnchorDeparture, LandOverWallAttachments, StackLimit),
             new FeatureGroup("Interface", MessagePlacement, HealthCardSorting, DamageIndicators, LetterStackCleaner, SmartSpeed, TpsDisplay, SaveHotkey, DragSelect, GeneAssistant, TechprintTradeHighlight, OrderTools, NoBeaconAlert),
             new FeatureGroup("Pawn", HairUnderHats, HiddenBionicEyes, EquipmentDurability, QualityDurability, WeaponPair, CloseThreatFirst, EndlessGrowth, NoGrowthNickname, RpgLevelUp, BirthAgeByLifespan, CalmMoveSpeed, BetterHearing, SleepLimits, ImplantsOnAddedParts, NoEmpBrainShock, PolicyWeapons),
             new FeatureGroup("Ideology", AllSpecialistsCanWork, RolesUntiedToMemes, NoIdeologyLimits, AutoCastSpecialistCommands, FasterBiosculpter),
-            new FeatureGroup("Trade", CaravanArrivalSpot, ShuttleTraders, TradeShipDropSpot, MapWideTradeBeacon, TradeStockBoost, OrbitalTraderFrequency, InsultFaction, EmpireGoodwillFix, UnlimitedThreatScale, EnemyBaseScaling, RealRuinsBases, EnemyGravship, FactionWar, SettlementConquest, NoFactionLimit),
+            new FeatureGroup("Trade", CaravanArrivalSpot, ShuttleTraders, TradeShipDropSpot, MapWideTradeBeacon, TradeStockBoost, UraniumStock, OrbitalTraderFrequency, InsultFaction, EmpireGoodwillFix, UnlimitedThreatScale, EnemyBaseScaling, RealRuinsBases, EnemyGravship, FactionWar, SettlementConquest, NoFactionLimit),
             new FeatureGroup("Performance", WorldPawnSleep, FastTickInterval, FastMoodThoughts, IdleMissingParts, PlantSwayPerFrame, IdleIceChecks, DoorReachabilityCache),
-            new FeatureGroup("Compatibility", EpoeAiCore, DragonianGenes, DragonianHealing, DragonianMix, GloomyFurnitureFix, RatkinDrawScaleFix, RatkinShieldAnyWeapon, PulseMinigunShieldBreak),
+            new FeatureGroup("Compatibility", EpoeAiCore, DragonianGenes, DragonianHealing, DragonianMix, GloomyFurnitureFix, RatkinDrawScaleFix, RatkinShieldAnyWeapon, PulseMinigunShieldBreak, RatkinShieldLowShield),
         };
 
         // 세부 설정 창이 있는 기능. 세부 설정은 재시작 없이 바로 적용된다.

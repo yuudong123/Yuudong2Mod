@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Patch>
+
+  <!-- 천상비늘(미호 모드)이 만능합금(Defs/Omnialloy.xml)보다 못하지 않도록, 만능합금의 재료 미관 +30과 청결 +0.6을 천상비늘에도 준다. 미호 모드가 없으면 아무것도 하지 않는다. -->
+  <Operation Class="PatchOperationConditional">
+    <xpath>/Defs/ThingDef[defName="Miho_CelestialScale"]/stuffProps</xpath>
+    <match Class="PatchOperationConditional">
+      <xpath>/Defs/ThingDef[defName="Miho_CelestialScale"]/stuffProps/statOffsets</xpath>
+      <match Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="Miho_CelestialScale"]/stuffProps/statOffsets</xpath>
+        <value>
+          <Beauty>30</Beauty>
+          <Cleanliness>0.6</Cleanliness>
+        </value>
+      </match>
+      <nomatch Class="PatchOperationAdd">
+        <xpath>/Defs/ThingDef[defName="Miho_CelestialScale"]/stuffProps</xpath>
+        <value>
+          <statOffsets>
+            <Beauty>30</Beauty>
+            <Cleanliness>0.6</Cleanliness>
+          </statOffsets>
+        </value>
+      </nomatch>
+    </match>
+  </Operation>
+
+</Patch>

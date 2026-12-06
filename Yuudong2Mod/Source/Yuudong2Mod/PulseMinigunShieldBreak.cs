@@ -7,11 +7,11 @@ namespace Yuudong2Mod
 {
     // 파동 미니건(랫킨 콘텐츠, Ratkin/Defs/PulseMinigun.xml) 탄이 저각 보호막에 막히면 EMP에 맞은 것처럼 보호막이 바로 꺼진다(무력화).
     // 꺼지는 시간은 바닐라 EMP와 같다(보호막마다 disarmedByEmpForTicks: 휴대용 10초, 메카노이드 생성기 18초).
-    // 저각 보호막: 휴대용 저각 보호막 생성기(BroadshieldProjector)와 메카노이드 클러스터의 저각 보호막 생성기(ShieldGeneratorBullets).
+    // 저각 보호막: 휴대용 저각 보호막 생성기(BroadshieldProjector), 메카노이드 클러스터의 저각 보호막 생성기(ShieldGeneratorBullets), 랫킨 에너지 방패의 따라다니는 저각 보호막(Y2_FollowingLowShield).
     // 고각 보호막(박격포용), 메카노이드 개인 보호막, 중력부양선 보호막은 그대로 둔다.
     public static class PulseMinigunShieldBreakUtility
     {
-        private static readonly string[] LowShieldNames = { "BroadshieldProjector", "ShieldGeneratorBullets" };
+        private static readonly string[] LowShieldNames = { "BroadshieldProjector", "ShieldGeneratorBullets", "Y2_FollowingLowShield" };
 
         private static ThingDef bullet;
         private static HashSet<ThingDef> lowShields;

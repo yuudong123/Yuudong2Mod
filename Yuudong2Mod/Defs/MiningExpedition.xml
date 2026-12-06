@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+
+  <!-- 채굴 원정 야영지(Source/MiningExpedition.cs): 원정 왕복선이 광맥에 닿으면 맵을 만들지 않고 이 자리에서 채굴 시간을 기다린다. 여객 왕복선(오디세이)으로만 가므로 오디세이가 있을 때만 쓴다. -->
+  <WorldObjectDef ParentName="StaticWorldObjectBase" MayRequire="Ludeon.RimWorld.Odyssey">
+    <defName>Y2_MiningExpeditionCamp</defName>
+    <label>mining expedition</label>
+    <description>A shuttle landed next to a mineral deposit. Its crew is mining and will fly back with the ore.</description>
+    <worldObjectClass>Yuudong2Mod.MiningExpeditionCamp</worldObjectClass>
+    <texture>World/WorldObjects/Expanding/PassengerShuttle</texture>
+    <expandingIcon>true</expandingIcon>
+    <expandingIconTexture>World/WorldObjects/Expanding/PassengerShuttle</expandingIconTexture>
+    <expandingIconPriority>40</expandingIconPriority>
+    <expandingIconDrawSize>1</expandingIconDrawSize>
+    <canHaveMap>false</canHaveMap>
+    <useDynamicDrawer>true</useDynamicDrawer>
+  </WorldObjectDef>
+
+</Defs>

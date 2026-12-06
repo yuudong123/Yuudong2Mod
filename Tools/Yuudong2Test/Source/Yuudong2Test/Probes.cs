@@ -55,6 +55,10 @@ namespace Yuudong2Test
             ("policy weapons", PolicyWeapons),
             ("pulse minigun", PulseMinigun),
             ("pulse minigun shield break", PulseMinigunShieldBreakProbe),
+            ("omnialloy", OmnialloyProbe),
+            ("ratkin low shield", RatkinLowShieldProbe),
+            ("uranium stock", UraniumStockProbe),
+            ("mining expedition", MiningExpeditionProbe),
             ("close threat first", CloseThreatFirstProbe),
             ("weapon auto equip", WeaponAutoEquip),
             ("trader request cooldown", TraderRequestCooldownProbe),
@@ -1520,6 +1524,376 @@ namespace Yuudong2Test
         }
 
         // 파동 미니건 탄이 저각 보호막에 막히면 EMP처럼 보호막이 꺼지고(무력화), 보통 탄은 그대로 막힌다.
+        // 만능합금: 모든 재료 종류에 들고, 깎는 수치가 없고, 천상비늘(미호 모드)보다는 약하며, 벽에 미관·청결을 더한다.
+        private static void OmnialloyProbe(StringBuilder sb)
+        {
+            int bad = 0;
+            void Check(bool ok, string text)
+            {
+                bad += ok ? 0 : 1;
+                sb.AppendLine($"{(ok ? "ok  " : "FAIL")} {text}");
+            }
+            ThingDef alloy = DefDatabase<ThingDef>.GetNamedSilentFail("Y2_Omnialloy");
+            if (alloy == null)
+            {
+                sb.AppendLine("FAIL: Y2_Omnialloy not loaded");
+                sb.AppendLine("FAIL: 1");
+                return;
+            }
+            string[] cats = { "Metallic", "Stony", "Woody", "Fabric", "Leathery" };
+            Check(cats.All(c => alloy.stuffProps.categories.Any(sc => sc.defName == c)), $"usable as {string.Join(", ", alloy.stuffProps.categories.Select(c => c.defName))}");
+            StuffProperties sp = alloy.stuffProps;
+            Check(sp.statFactors.GetStatFactorFromList(StatDefOf.WorkToMake) <= 1f && sp.statFactors.GetStatFactorFromList(StatDefOf.WorkToBuild) <= 1f
+                && sp.statFactors.GetStatFactorFromList(StatDefOf.Flammability) == 0f && sp.statFactors.GetStatFactorFromList(StatDefOf.MeleeWeapon_CooldownMultiplier) <= 1f,
+                "no penalties: work x1, flammability 0, melee cooldown under x1");
+
+            StatDef[] bases = { StatDefOf.StuffPower_Armor_Sharp, StatDefOf.StuffPower_Armor_Blunt, StatDefOf.StuffPower_Armor_Heat, StatDefOf.StuffPower_Insulation_Cold, StatDefOf.StuffPower_Insulation_Heat, StatDefOf.SharpDamageMultiplier, StatDefOf.BluntDamageMultiplier };
+            StatDef[] factors = { StatDefOf.MaxHitPoints, StatDefOf.Beauty };
+            ThingDef scale = DefDatabase<ThingDef>.GetNamedSilentFail("Miho_CelestialScale");
+            foreach (StatDef stat in bases)
+            {
+                float mine = alloy.GetStatValueAbstract(stat);
+                float theirs = scale?.GetStatValueAbstract(stat) ?? float.NaN;
+                Check(scale == null || mine < theirs, $"{stat.defName}: omnialloy {mine:0.##} / celestial scale {theirs:0.##}");
+            }
+            foreach (StatDef stat in factors)
+            {
+                float mine = sp.statFactors.GetStatFactorFromList(stat);
+                float theirs = scale?.stuffProps.statFactors.GetStatFactorFromList(stat) ?? float.NaN;
+                Check(scale == null || mine < theirs, $"{stat.defName} factor: omnialloy x{mine:0.##} / celestial scale x{theirs:0.##}");
+            }
+            if (scale == null)
+            {
+                sb.AppendLine("info: Miho mod not loaded, no comparison");
+            }
+            else
+            {
+                foreach (StatDef stat in new[] { StatDefOf.Beauty, StatDefOf.Cleanliness })
+                {
+                    float mine = sp.statOffsets.GetStatOffsetFromList(stat);
+                    float theirs = scale.stuffProps.statOffsets.GetStatOffsetFromList(stat);
+                    Check(theirs >= mine, $"{stat.defName} offset: omnialloy +{mine:0.##} / celestial scale +{theirs:0.##} (patched)");
+                }
+            }
+
+            Thing wall = ThingMaker.MakeThing(ThingDefOf.Wall, alloy);
+            Thing steelWall = ThingMaker.MakeThing(ThingDefOf.Wall, ThingDefOf.Steel);
+            float wallBeauty = wall.GetStatValue(StatDefOf.Beauty);
+            float wallClean = wall.GetStatValue(StatDefOf.Cleanliness);
+            Check(wallClean >= 0.59f && wallBeauty >= steelWall.GetStatValue(StatDefOf.Beauty) + 29f, $"omnialloy wall: beauty {wallBeauty:0.##} (steel wall {steelWall.GetStatValue(StatDefOf.Beauty):0.##}), cleanliness {wallClean:0.##}, hit points {wall.MaxHitPoints} (steel {steelWall.MaxHitPoints})");
+            Check(ThingDefOf.Wall.stuffCategories.Any(c => sp.categories.Contains(c)), "walls accept it");
+
+            TerrainDef tile = DefDatabase<TerrainDef>.GetNamedSilentFail("Y2_OmnialloyTile");
+            Check(tile != null && tile.GetStatValueAbstract(StatDefOf.Cleanliness) >= 0.6f && tile.BuildableByPlayer, $"omnialloy tile: cleanliness {tile?.GetStatValueAbstract(StatDefOf.Cleanliness):0.##}, beauty {tile?.GetStatValueAbstract(StatDefOf.Beauty):0.##}");
+
+            RecipeDef recipe = DefDatabase<RecipeDef>.GetNamedSilentFail("Y2_Make_Omnialloy");
+            ThingDef bench = DefDatabase<ThingDef>.GetNamedSilentFail("FabricationBench");
+            Check(recipe != null && bench != null && bench.AllRecipes.Contains(recipe) && recipe.products.Any(p => p.thingDef == alloy),
+                $"fabrication bench makes it from {string.Join(", ", recipe?.ingredients.Select(i => i.Summary) ?? Enumerable.Empty<string>())}");
+            Check(alloy.label == "만능합금" || alloy.label == "omnialloy", $"label {alloy.label}");
+            sb.AppendLine(bad == 0 ? "PASS" : $"FAIL: {bad}");
+        }
+
+        // 랫킨 에너지 방패 능력: 사이링크·초집중 없이 저각 보호막을 펼치고 12시간 쿨타임이 돈다.
+        private static void RatkinLowShieldProbe(StringBuilder sb)
+        {
+            AbilityDef def = DefDatabase<AbilityDef>.GetNamedSilentFail(RatkinShieldLowShieldUtility.AbilityName);
+            if (!Yuudong2Mod.Yuudong2Mod.AppliedFeatures.Contains(Features.RatkinShieldLowShield) || def == null)
+            {
+                sb.AppendLine("skipped: feature not applied or no ratkin energy shield ability");
+                return;
+            }
+            int bad = 0;
+            void Check(bool ok, string text)
+            {
+                bad += ok ? 0 : 1;
+                sb.AppendLine($"{(ok ? "ok  " : "FAIL")} {text}");
+            }
+            Check(def.comps.Count == 1 && def.comps[0] is CompProperties_AbilityDeployLowShield, $"ability comps: {string.Join(", ", def.comps.Select(c => c.GetType().Name))}");
+            Check(def.PsyfocusCost == 0f && def.EntropyGain == 0f, $"no psyfocus ({def.PsyfocusCost}) or neural heat ({def.EntropyGain})");
+            Check(def.cooldownTicksRange.min == RatkinShieldLowShieldUtility.CooldownTicks, $"cooldown {def.cooldownTicksRange.min} ticks; label '{def.label}'");
+            ThingDef shieldDef = DefDatabase<ThingDef>.GetNamedSilentFail("RK_EnergyShield");
+            Check(shieldDef?.apparel?.abilities?.Contains(def) == true, "the energy shield still grants the ability");
+
+            Map map = Find.AnyPlayerHomeMap;
+            Pawn pawn = map?.mapPawns.FreeColonistsSpawned.FirstOrDefault(p => !p.Downed && p.psychicEntropy?.Psylink == null)
+                ?? map?.mapPawns.FreeColonistsSpawned.FirstOrDefault(p => !p.Downed);
+            foreach (Pawn wearer in PawnsFinder.AllMapsCaravansAndTravellingTransporters_Alive_Colonists)
+            {
+                Apparel worn = wearer.apparel?.WornApparel.FirstOrDefault(a => a.def == shieldDef);
+                if (worn != null)
+                {
+                    Ability saved = worn.AllAbilitiesForReading.FirstOrDefault(a => a.def == def);
+                    sb.AppendLine($"info: {wearer.LabelShort} wears an energy shield; its saved ability uses {string.Join(", ", saved?.comps?.Select(c => c.GetType().Name) ?? Enumerable.Empty<string>())}");
+                }
+            }
+            if (pawn == null)
+            {
+                sb.AppendLine("skipped cast: no colonist");
+            }
+            else
+            {
+                Ability ability = AbilityUtility.MakeAbility(def, pawn);
+                bool wasDrafted = pawn.Drafted;
+                if (pawn.drafter != null)
+                {
+                    pawn.drafter.Drafted = true;
+                }
+                bool canCast = !ability.GizmoDisabled(out string reason);
+                if (pawn.drafter != null)
+                {
+                    pawn.drafter.Drafted = wasDrafted;
+                }
+                Check(canCast, $"{pawn.LabelShort} (psylink {pawn.psychicEntropy?.Psylink != null}) can cast it: {reason}");
+                ability.Activate(pawn, pawn);
+                FollowingLowShield shield = map.listerThings.ThingsOfDef(RatkinShieldLowShieldUtility.ShieldDef).OfType<FollowingLowShield>().FirstOrDefault(s => s.Target == pawn);
+                CompProjectileInterceptor comp = shield?.TryGetComp<CompProjectileInterceptor>();
+                Check(shield != null && shield.Position == pawn.Position && comp != null && comp.Props.radius > 4f && !comp.Props.interceptOutgoingProjectiles,
+                    $"a low shield came up on {pawn.LabelShort} at {shield?.Position} (radius {comp?.Props.radius}, lets bullets out {comp?.Props.interceptOutgoingProjectiles == false}, burnout {shield?.TryGetComp<CompDestroyAfterDelay>()?.Props.delayTicks} ticks)");
+                Check(ability.CooldownTicksRemaining == RatkinShieldLowShieldUtility.CooldownTicks, $"cooldown left {ability.CooldownTicksRemaining} ticks");
+                Check(PulseMinigunShieldBreakUtility.IsLowShield(RatkinShieldLowShieldUtility.ShieldDef), "the pulse minigun treats it as a low shield");
+                if (shield != null)
+                {
+                    // 정착민을 옆 칸으로 옮기고 보호막이 한 틱 뒤 따라오는지 본다.
+                    IntVec3 start = pawn.Position;
+                    IntVec3 start0 = pawn.Position;
+                    IntVec3 next = CellFinder.TryFindRandomCellNear(start0, map, 6, c => c != start0 && c.Standable(map) && c.GetFirstPawn(map) == null, out IntVec3 found) ? found : IntVec3.Invalid;
+                    if (next.IsValid)
+                    {
+                        pawn.jobs?.StopAll();
+                        pawn.pather?.StopDead();
+                        pawn.Position = next;
+                        pawn.Notify_Teleported();
+                        shield.DoTick();
+                        Check(shield.Position == pawn.Position, $"after {pawn.LabelShort} moved from {start} to {next} the shield is at {shield.Position}");
+                        pawn.Position = start;
+                        pawn.Notify_Teleported();
+                    }
+                    else
+                    {
+                        sb.AppendLine("info: no free cell next to the colonist to test following");
+                    }
+                    if (!shield.Destroyed)
+                    {
+                        shield.Destroy();
+                    }
+                }
+            }
+            sb.AppendLine(bad == 0 ? "PASS" : $"FAIL: {bad}");
+        }
+
+        // 채굴 원정: 왕복선 하나와 자원 소행성 하나로 보내기·도착·채굴·귀환을 끝까지 돌려 본다(도착과 채굴 시간은 앞당긴다).
+        private static void MiningExpeditionProbe(StringBuilder sb)
+        {
+            if (!Yuudong2Mod.Yuudong2Mod.AppliedFeatures.Contains(Features.MiningExpedition))
+            {
+                sb.AppendLine("skipped: feature not applied");
+                return;
+            }
+            int bad = 0;
+            void Check(bool ok, string text)
+            {
+                bad += ok ? 0 : 1;
+                sb.AppendLine($"{(ok ? "ok  " : "FAIL")} {text}");
+            }
+            Check(Harmony.GetPatchInfo(AccessTools.Method(typeof(WorldSelector), "HandleWorldClicks"))?.Prefixes.Any(x => x.owner == "yuudong2.yuudong2mod") == true, "world map right-click is patched");
+
+            Map map = Find.AnyPlayerHomeMap;
+            ThingDef shuttleDef = DefDatabase<ThingDef>.GetNamedSilentFail("PassengerShuttle");
+            WorldObjectDef asteroidDef = DefDatabase<WorldObjectDef>.GetNamedSilentFail("AsteroidMiningSite");
+            if (map == null || shuttleDef == null || asteroidDef == null)
+            {
+                sb.AppendLine("skipped: no home map, passenger shuttle or asteroid def");
+                return;
+            }
+
+            Building shuttle = MiningExpeditionUtility.PlayerShuttles().FirstOrDefault(s => s.Map == map && MiningExpeditionUtility.ShuttleProblem(s, map.Parent, out _, out _, out _, out _) == null);
+            if (shuttle == null)
+            {
+                bool Fits(IntVec3 c) => GenAdj.OccupiedRect(c, shuttleDef.defaultPlacingRot, shuttleDef.size).ExpandedBy(1).Cells.All(x => x.InBounds(map) && x.Standable(map) && !x.Roofed(map) && x.GetEdifice(map) == null && x.GetFirstPawn(map) == null && !x.Fogged(map));
+                IntVec3 spot = CellFinder.TryFindRandomCellNear(map.Center, map, 60, Fits, out IntVec3 found) ? found : IntVec3.Invalid;
+                if (!spot.IsValid)
+                {
+                    sb.AppendLine("skipped: no shuttle and no open spot to build one");
+                    return;
+                }
+                shuttle = (Building)GenSpawn.Spawn(ThingMaker.MakeThing(shuttleDef), spot, map, shuttleDef.defaultPlacingRot);
+                shuttle.SetFaction(Faction.OfPlayer);
+                sb.AppendLine($"info: spawned a test passenger shuttle at {spot}");
+            }
+            CompRefuelable tank = shuttle.TryGetComp<CompRefuelable>();
+            tank.Refuel(tank.Props.fuelCapacity - tank.Fuel);
+            shuttle.TryGetComp<CompLaunchable>().lastLaunchTick = -1;
+
+            // 집과 같은 층에서 왕복선 사거리 안(가장 먼 칸)에 우라늄 소행성을 놓는다.
+            PlanetTile home = map.Tile;
+            int maxDistance = shuttle.TryGetComp<CompLaunchable>().MaxLaunchDistanceAtFuelLevel(tank.Props.fuelCapacity, home.Layer);
+            sb.AppendLine($"info: shuttle range on {home.Layer.Def.defName} is {maxDistance} tiles");
+            PlanetTile tile = PlanetTile.Invalid;
+            int best = 0;
+            for (int i = 0; i < home.Layer.TilesCount; i++)
+            {
+                PlanetTile t = new PlanetTile(i, home.Layer);
+                if (Find.WorldGrid.ApproxDistanceInTiles(home, t) > maxDistance + 2 || Find.WorldObjects.AnyWorldObjectAt(t))
+                {
+                    continue;
+                }
+                int d = Find.WorldGrid.TraversalDistanceBetween(home, t, passImpassable: true, int.MaxValue, canTraverseLayers: true);
+                if (d >= 1 && d <= maxDistance && d > best)
+                {
+                    best = d;
+                    tile = t;
+                }
+            }
+            if (!tile.Valid)
+            {
+                sb.AppendLine("skipped: no free tile near home");
+                return;
+            }
+            SpaceMapParent asteroid = (SpaceMapParent)WorldObjectMaker.MakeWorldObject(asteroidDef);
+            asteroid.Tile = tile;
+            asteroid.preciousResource = DefDatabase<ThingDef>.GetNamed("MineableUranium");
+            Find.WorldObjects.Add(asteroid);
+
+            MiningExpeditionUtility.Deposit deposit = MiningExpeditionUtility.DepositAt(asteroid);
+            Check(deposit != null && deposit.mineable == DefDatabase<ThingDef>.GetNamed("MineableUranium") && deposit.totalCells >= 52 && deposit.totalCells <= 72, $"uranium asteroid deposit: {deposit?.totalCells} cells (vanilla 52~72)");
+            List<FloatMenuOption> options = MiningExpeditionUtility.OptionsFor(asteroid);
+            foreach (FloatMenuOption option in options)
+            {
+                sb.AppendLine($"info: option '{option.Label}' {(option.Disabled ? "(disabled)" : "")}");
+            }
+
+            Pawn pawn = map.mapPawns.FreeColonistsSpawned.FirstOrDefault(p => MiningExpeditionUtility.CanGo(p, out _));
+            if (pawn == null || deposit == null)
+            {
+                Check(false, "a colonist who can mine and pilot");
+                asteroid.Destroy();
+                sb.AppendLine($"FAIL: {bad}");
+                return;
+            }
+            Check(options.Any(o => !o.Disabled), "right-click menu offers an expedition");
+
+            // 화학연료를 넉넉히 둔다.
+            Thing fuelStock = ThingMaker.MakeThing(ThingDefOf.Chemfuel);
+            fuelStock.stackCount = 150;
+            GenPlace.TryPlaceThing(fuelStock, shuttle.Position, map, ThingPlaceMode.Near);
+            Thing fuelStock2 = ThingMaker.MakeThing(ThingDefOf.Chemfuel);
+            fuelStock2.stackCount = 150;
+            GenPlace.TryPlaceThing(fuelStock2, shuttle.Position, map, ThingPlaceMode.Near);
+
+            MiningExpeditionUtility.Plan plan = MiningExpeditionUtility.MakePlan(shuttle, pawn, asteroid, deposit);
+            CompTransporter transporter = shuttle.TryGetComp<CompTransporter>();
+            float capacity = transporter.MassCapacity - MiningExpeditionUtility.PawnMass(pawn);
+            float oreMass = plan.units * ThingDefOf.Uranium.GetStatValueAbstract(StatDefOf.Mass);
+            Check(plan.units > 0 && oreMass <= capacity + 0.01f && oreMass >= capacity - 1.01f, $"plan: {plan.units} uranium ({oreMass:0} kg) for {capacity:0} kg of room ({transporter.MassCapacity:0} capacity - {pawn.LabelShort}), {plan.cells} cells, mining {plan.miningTicks.ToStringTicksToPeriod()}, flight {plan.travelTicks.ToStringTicksToPeriod()}, fuel out {plan.outboundFuel:0} / back {plan.returnFuel:0}");
+
+            float stockBefore = MiningExpeditionUtility.AvailableChemfuel(map);
+            float tankBefore = tank.Fuel;
+            int remainingBefore = MiningExpeditionUtility.RemainingCells(asteroid, deposit);
+            bool sent = MiningExpeditionUtility.Send(plan);
+            float stockAfter = MiningExpeditionUtility.AvailableChemfuel(map);
+            Check(sent && !shuttle.Spawned && !pawn.Spawned, $"sent: shuttle and {pawn.LabelShort} left the map");
+            Check(Mathf.Abs(stockBefore - stockAfter - Mathf.CeilToInt(plan.returnFuel)) < 1.5f && Mathf.Abs(tankBefore - tank.Fuel - plan.outboundFuel) < 1.5f,
+                $"chemfuel: stores {stockBefore} -> {stockAfter} (carried {Mathf.CeilToInt(plan.returnFuel)}), tank {tankBefore:0} -> {tank.Fuel:0} (flight out {plan.outboundFuel:0})");
+            Check(MiningExpeditionUtility.RemainingCells(asteroid, deposit) == remainingBefore - plan.cells, $"deposit left {MiningExpeditionUtility.RemainingCells(asteroid, deposit)} of {remainingBefore} cells");
+
+            MethodInfo arrived = AccessTools.Method(typeof(TravellingTransporters), "Arrived");
+            TravellingTransporters outbound = Find.WorldObjects.AllWorldObjects.OfType<TravellingTransporters>().FirstOrDefault(t => t.ContainsPawn(pawn));
+            if (outbound == null)
+            {
+                // 이륙 연출(스카이폴러)이 아직 맵에 있으면 끝까지 돌린다.
+                Skyfaller leaving = map.listerThings.AllThings.OfType<Skyfaller>().FirstOrDefault(s => s.innerContainer.Any(t => t is ActiveTransporter a && a.Contents.innerContainer.Contains(pawn)));
+                for (int i = 0; i < 2000 && leaving != null && leaving.Spawned; i++)
+                {
+                    leaving.DoTick();
+                }
+                outbound = Find.WorldObjects.AllWorldObjects.OfType<TravellingTransporters>().FirstOrDefault(t => t.ContainsPawn(pawn));
+            }
+            Check(outbound != null && outbound.destinationTile == asteroid.Tile, $"flying to the asteroid ({outbound?.def.defName})");
+            if (outbound == null)
+            {
+                sb.AppendLine($"FAIL: {bad}");
+                return;
+            }
+            Traverse.Create(outbound).Field("traveledPct").SetValue(1f);
+            arrived.Invoke(outbound, null);
+            MiningExpeditionCamp camp = Find.WorldObjects.AllWorldObjects.OfType<MiningExpeditionCamp>().FirstOrDefault(c => c.Pawns.Contains(pawn));
+            Check(camp != null && camp.Tile == asteroid.Tile && !asteroid.HasMap, $"camp set up at the asteroid without a map: {camp?.GetInspectString()?.Replace("\n", " | ")}");
+            if (camp == null)
+            {
+                sb.AppendLine($"FAIL: {bad}");
+                return;
+            }
+
+            camp.returnTick = Find.TickManager.TicksGame;
+            Check(camp.TryReturn() && camp.Destroyed, "camp finished mining and launched back");
+            TravellingTransporters back = Find.WorldObjects.AllWorldObjects.OfType<TravellingTransporters>().FirstOrDefault(t => t.ContainsPawn(pawn));
+            Check(back != null && back.destinationTile == map.Tile, "flying back home");
+            if (back != null)
+            {
+                Traverse.Create(back).Field("traveledPct").SetValue(1f);
+                arrived.Invoke(back, null);
+            }
+            ThingOwner cargo = transporter.innerContainer;
+            int ore = cargo.Where(t => t.def == ThingDefOf.Uranium).Sum(t => t.stackCount);
+            int leftFuel = cargo.Where(t => t.def == ThingDefOf.Chemfuel).Sum(t => t.stackCount);
+            TransportShip ship = shuttle.TryGetComp<CompShuttle>().shipParent;
+            List<ShipJob> jobs = Traverse.Create(ship).Field("shipJobs").GetValue<List<ShipJob>>();
+            ShipJob_Unload unload = jobs.Append(ship.curJob).OfType<ShipJob_Unload>().FirstOrDefault();
+            Check(ore == plan.units && leftFuel == 0 && cargo.Contains(pawn), $"landed with {ore} uranium, {pawn.LabelShort} aboard, {leftFuel} chemfuel left over");
+            Check(unload != null && unload.dropMode == TransportShipDropMode.All, $"the shuttle unloads everything on landing ({unload?.dropMode})");
+            Check(asteroid.Spawned == (MiningExpeditionUtility.RemainingCells(asteroid, deposit) > 0), $"asteroid kept while ore remains ({MiningExpeditionUtility.RemainingCells(asteroid, deposit)} cells left, still there {asteroid.Spawned})");
+            if (asteroid.Spawned)
+            {
+                asteroid.Destroy();
+            }
+            sb.AppendLine(bad == 0 ? "PASS" : $"FAIL: {bad}");
+        }
+
+        // 상인 우라늄 재고: 플라스틸을 파는 상인은 우라늄도 그만큼 판다.
+        private static void UraniumStockProbe(StringBuilder sb)
+        {
+            if (!Yuudong2Mod.Yuudong2Mod.AppliedFeatures.Contains(Features.UraniumStock))
+            {
+                sb.AppendLine("skipped: feature not applied");
+                return;
+            }
+            int bad = 0;
+            int traders = 0;
+            FieldInfo thingField = AccessTools.Field(typeof(StockGenerator_SingleDef), "thingDef");
+            foreach (TraderKindDef trader in DefDatabase<TraderKindDef>.AllDefsListForReading)
+            {
+                List<StockGenerator_SingleDef> singles = trader.stockGenerators?.OfType<StockGenerator_SingleDef>().ToList() ?? new List<StockGenerator_SingleDef>();
+                StockGenerator_SingleDef plasteel = singles.FirstOrDefault(g => thingField.GetValue(g) == ThingDefOf.Plasteel);
+                if (plasteel == null)
+                {
+                    continue;
+                }
+                traders++;
+                StockGenerator_SingleDef uranium = singles.FirstOrDefault(g => thingField.GetValue(g) == ThingDefOf.Uranium);
+                bool ok = uranium != null && uranium.trader == trader && uranium.countRange.min >= plasteel.countRange.min && uranium.countRange.max >= plasteel.countRange.max;
+                bad += ok ? 0 : 1;
+                sb.AppendLine($"{(ok ? "ok  " : "FAIL")} {trader.defName}: plasteel {plasteel.countRange}, uranium {uranium?.countRange.ToString() ?? "none"}");
+            }
+            sb.AppendLine($"info: {UraniumStockUtility.Changed} trader kinds changed out of {traders} selling plasteel");
+            Map map = Find.AnyPlayerHomeMap;
+            TraderKindDef orbital = DefDatabase<TraderKindDef>.GetNamedSilentFail("Orbital_BulkGoods");
+            if (orbital != null && map != null)
+            {
+                int count = 0;
+                foreach (StockGenerator gen in orbital.stockGenerators)
+                {
+                    if (gen.HandlesThingDef(ThingDefOf.Uranium))
+                    {
+                        count += gen.GenerateThings(map.Tile).Where(t => t.def == ThingDefOf.Uranium).Sum(t => t.stackCount);
+                    }
+                }
+                bad += count > 0 ? 0 : 1;
+                sb.AppendLine($"{(count > 0 ? "ok  " : "FAIL")} a bulk goods orbital trader now generates {count} uranium");
+            }
+            sb.AppendLine(bad == 0 && traders > 0 ? "PASS" : $"FAIL: {bad}");
+        }
+
         private static void PulseMinigunShieldBreakProbe(StringBuilder sb)
         {
             if (!Yuudong2Mod.Yuudong2Mod.AppliedFeatures.Contains(Features.PulseMinigunShieldBreak) || PulseMinigunShieldBreakUtility.Bullet == null)

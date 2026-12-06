@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+
+  <!--
+    만능합금: 금속·석재·목재·직물·가죽 어디에나 쓰는 재료. 깎는 수치(작업량 증가, 가연성, 공격 속도 저하 등)는 없다.
+    미호 모드의 천상비늘(Miho_CelestialScale)보다는 약하게 맞췄다(괄호 안이 천상비늘).
+      방어 날카로움 1.4 (1.5), 둔기 0.95 (1.0), 열 1.8 (2.0), 단열 냉기·열기 16 (18)
+      날카로운 피해 1.6 (2.0), 둔기 피해 1.15 (1.2), 내구도 ×5 (×12), 미관 ×4 (×5), 근접 무기 쿨타임 ×0.8 (×0.8, 플라스틸과 같음)
+      작업량 ×1 (×4, 천상비늘은 4배 오래 걸림)
+    재료 미관 +30(금 +20), 청결 +0.6(살균 타일과 같음)을 이 재료로 만든 벽·가구·문 등 모든 건물에 더한다.
+    천상비늘에는 원래 이 둘이 없어서, 미호 모드가 있으면 천상비늘에도 같은 값을 더한다(Patches/Omnialloy.xml).
+  -->
+  <ThingDef ParentName="ResourceBase">
+    <defName>Y2_Omnialloy</defName>
+    <label>omnialloy</label>
+    <description>Plasteel and uranium fused with gold and silver into one alloy that works as metal, stone, wood, fabric or leather alike. It never burns, does not slow down construction or crafting, makes buildings beautiful and keeps rooms as clean as sterile tile.</description>
+    <graphicData>
+      <texPath>Things/Item/Resource/Silver</texPath>
+      <graphicClass>Graphic_StackCount</graphicClass>
+      <color>(205,190,245)</color>
+    </graphicData>
+    <soundInteract>Metal_Drop</soundInteract>
+    <soundDrop>Metal_Drop</soundDrop>
+    <useHitPoints>false</useHitPoints>
+    <healthAffectsPrice>false</healthAffectsPrice>
+    <stackLimit>75</stackLimit>
+    <statBases>
+      <MarketValue>12</MarketValue>
+      <Mass>0.25</Mass>
+      <StuffPower_Armor_Sharp>1.4</StuffPower_Armor_Sharp>
+      <StuffPower_Armor_Blunt>0.95</StuffPower_Armor_Blunt>
+      <StuffPower_Armor_Heat>1.8</StuffPower_Armor_Heat>
+      <StuffPower_Insulation_Cold>16</StuffPower_Insulation_Cold>
+      <StuffPower_Insulation_Heat>16</StuffPower_Insulation_Heat>
+      <SharpDamageMultiplier>1.6</SharpDamageMultiplier>
+      <BluntDamageMultiplier>1.15</BluntDamageMultiplier>
+    </statBases>
+    <thingCategories>
+      <li>ResourcesRaw</li>
+    </thingCategories>
+    <burnableByRecipe>false</burnableByRecipe>
+    <smeltable>true</smeltable>
+    <stuffProps>
+      <categories>
+        <li>Metallic</li>
+        <li>Stony</li>
+        <li>Woody</li>
+        <li>Fabric</li>
+        <li>Leathery</li>
+      </categories>
+      <isAirtight>true</isAirtight>
+      <appearance>Metal</appearance>
+      <commonality>0</commonality>
+      <constructEffect>ConstructMetal</constructEffect>
+      <color>(205,190,245)</color>
+      <soundImpactBullet>BulletImpact_Metal</soundImpactBullet>
+      <soundMeleeHitSharp>MeleeHit_Metal_Sharp</soundMeleeHitSharp>
+      <soundMeleeHitBlunt>MeleeHit_Metal_Blunt</soundMeleeHitBlunt>
+      <soundImpactMelee>Pawn_Melee_Punch_HitBuilding_Metal</soundImpactMelee>
+      <statFactors>
+        <MaxHitPoints>5</MaxHitPoints>
+        <Beauty>4</Beauty>
+        <Flammability>0</Flammability>
+        <WorkToMake>1</WorkToMake>
+        <WorkToBuild>1</WorkToBuild>
+        <MeleeWeapon_CooldownMultiplier>0.8</MeleeWeapon_CooldownMultiplier>
+      </statFactors>
+      <statOffsets>
+        <Beauty>30</Beauty>
+        <Cleanliness>0.6</Cleanliness>
+      </statOffsets>
+    </stuffProps>
+    <terrainAffordanceNeeded>Medium</terrainAffordanceNeeded>
+  </ThingDef>
+
+  <!-- 제작대에서 플라스틸·우라늄·금·은을 녹여 합친다. 재료 값은 약 109은, 결과 10개(개당 12은). -->
+  <RecipeDef>
+    <defName>Y2_Make_Omnialloy</defName>
+    <label>make omnialloy</label>
+    <description>Fuse plasteel, uranium, gold and silver into 10 omnialloy.</description>
+    <jobString>Making omnialloy.</jobString>
+    <workSpeedStat>GeneralLaborSpeed</workSpeedStat>
+    <effectWorking>Smelt</effectWorking>
+    <soundWorking>Recipe_Smelt</soundWorking>
+    <workAmount>3000</workAmount>
+    <ingredients>
+      <li>
+        <filter>
+          <thingDefs>
+            <li>Plasteel</li>
+          </thingDefs>
+        </filter>
+        <count>5</count>
+      </li>
+      <li>
+        <filter>
+          <thingDefs>
+            <li>Uranium</li>
+          </thingDefs>
+        </filter>
+        <count>4</count>
+      </li>
+      <li>
+        <filter>
+          <thingDefs>
+            <li>Gold</li>
+          </thingDefs>
+        </filter>
+        <count>2</count>
+      </li>
+      <li>
+        <filter>
+          <thingDefs>
+            <li>Silver</li>
+          </thingDefs>
+        </filter>
+        <count>20</count>
+      </li>
+    </ingredients>
+    <fixedIngredientFilter>
+      <thingDefs>
+        <li>Plasteel</li>
+        <li>Uranium</li>
+        <li>Gold</li>
+        <li>Silver</li>
+      </thingDefs>
+    </fixedIngredientFilter>
+    <products>
+      <Y2_Omnialloy>10</Y2_Omnialloy>
+    </products>
+    <recipeUsers>
+      <li>FabricationBench</li>
+    </recipeUsers>
+    <researchPrerequisite>AdvancedFabrication</researchPrerequisite>
+    <skillRequirements>
+      <Crafting>6</Crafting>
+    </skillRequirements>
+    <workSkill>Crafting</workSkill>
+    <displayPriority>10</displayPriority>
+  </RecipeDef>
+
+  <!-- 만능합금 타일: 금 타일만큼 아름답고 살균 타일만큼 깨끗하다. -->
+  <TerrainDef ParentName="TileMetalBase">
+    <defName>Y2_OmnialloyTile</defName>
+    <label>omnialloy tile</label>
+    <renderPrecedence>244</renderPrecedence>
+    <description>Omnialloy tiles. As beautiful as gold tile, as clean as sterile tile, and quick to clean.</description>
+    <color>(0.70, 0.65, 0.85)</color>
+    <statBases>
+      <WorkToBuild>800</WorkToBuild>
+      <Beauty>11</Beauty>
+      <Cleanliness>0.6</Cleanliness>
+      <CleaningTimeFactor>0.6</CleaningTimeFactor>
+    </statBases>
+    <costList>
+      <Y2_Omnialloy>10</Y2_Omnialloy>
+    </costList>
+    <researchPrerequisites Inherit="False">
+      <li>AdvancedFabrication</li>
+    </researchPrerequisites>
+    <tags>
+      <li>FineFloor</li>
+    </tags>
+    <uiOrder>2060</uiOrder>
+  </TerrainDef>
+
+</Defs>

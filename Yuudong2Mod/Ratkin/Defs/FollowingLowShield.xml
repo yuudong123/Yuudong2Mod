@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+
+  <!--
+    랫킨 에너지 방패의 저각 보호막(Source/RatkinShieldLowShield.cs). 저각 보호막 팩의 보호막(BroadshieldProjector)과 같은 수치인데,
+    땅에 놓이지 않고 시전자를 따라다닌다(바닐라 원격 보호막 MechShield와 같은 방식). 30초 뒤 소진되고, 시전자가 쓰러지거나 맵을 떠나면 사라진다.
+  -->
+  <ThingDef MayRequire="Ludeon.RimWorld.Royalty">
+    <defName>Y2_FollowingLowShield</defName>
+    <label>energy shield low-shield</label>
+    <thingClass>Yuudong2Mod.FollowingLowShield</thingClass>
+    <tickerType>Normal</tickerType>
+    <drawerType>RealtimeOnly</drawerType>
+    <drawOffscreen>true</drawOffscreen>
+    <useHitPoints>false</useHitPoints>
+    <comps>
+      <li Class="CompProperties_ProjectileInterceptor">
+        <radius>4.9</radius>
+        <interceptGroundProjectiles>true</interceptGroundProjectiles>
+        <interceptNonHostileProjectiles>true</interceptNonHostileProjectiles>
+        <interceptOutgoingProjectiles>false</interceptOutgoingProjectiles>
+        <color>(0.6, 0.6, 0.8)</color>
+        <idlePulseSpeed>3</idlePulseSpeed>
+        <minIdleAlpha>0.05</minIdleAlpha>
+        <disarmedByEmpForTicks>600</disarmedByEmpForTicks>
+        <activeSound>Broadshield_Ambience</activeSound>
+      </li>
+      <li Class="CompProperties_DestroyAfterDelay">
+        <delayTicks>1800</delayTicks>
+        <destroyMode>Vanish</destroyMode>
+        <countdownLabel>Burnout in</countdownLabel>
+      </li>
+    </comps>
+  </ThingDef>
+
+</Defs>

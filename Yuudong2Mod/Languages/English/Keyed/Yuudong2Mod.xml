@@ -91,6 +91,8 @@ On automatic, the melee weapon is drawn when an enemy is adjacent and the ranged
   <Yuudong2.TradeStock.Visitor>Visiting traders: x{0}</Yuudong2.TradeStock.Visitor>
   <Yuudong2.Feature.TradeStockBoost>Trader stock multiplier</Yuudong2.Feature.TradeStockBoost>
   <Yuudong2.Feature.TradeStockBoost.Desc>Multiplies the stock and silver of orbital traders, trade caravans, settlements and visiting traders, each with its own setting. Defaults are 8x for orbital, caravan and settlement traders and 1x for visitors. (Trading Options)</Yuudong2.Feature.TradeStockBoost.Desc>
+  <Yuudong2.Feature.UraniumStock>Traders sell uranium like plasteel</Yuudong2.Feature.UraniumStock>
+  <Yuudong2.Feature.UraniumStock.Desc>Every trader that stocks plasteel (including other mods' traders) also stocks uranium in the same amount. In vanilla most orbital traders and caravans sell no uranium at all, and settlements sell less of it than plasteel. Traders that already sell more uranium keep their amount. Stock multipliers apply on top.</Yuudong2.Feature.UraniumStock.Desc>
   <Yuudong2.Feature.OrbitalTraderFrequency>4x orbital trader frequency</Yuudong2.Feature.OrbitalTraderFrequency>
   <Yuudong2.Feature.OrbitalTraderFrequency.Desc>Orbital traders come 4x as often under storytellers that use random incidents, such as Randy. The wait before you can call an orbital trader or a trade caravan again from the comms console is cut to a quarter as well (caravan 4 days to 1, orbital trader 15 days to 3.75). (Trading Options)</Yuudong2.Feature.OrbitalTraderFrequency.Desc>
   <Yuudong2.Feature.InsultFaction>Insult factions</Yuudong2.Feature.InsultFaction>
@@ -605,6 +607,11 @@ On automatic, the melee weapon is drawn when an enemy is adjacent and the ranged
   <Yuudong2.Feature.RatkinShieldAnyWeapon.Desc>NewRatkinPlus shields refuse weapons that do not match their grip type. This removes the limit so any weapon can be held with a shield.</Yuudong2.Feature.RatkinShieldAnyWeapon.Desc>
   <Yuudong2.Feature.PulseMinigunShieldBreak>Pulse minigun disarms low shields</Yuudong2.Feature.PulseMinigunShieldBreak>
   <Yuudong2.Feature.PulseMinigunShieldBreak.Desc>When a pulse minigun round is stopped by a low shield, the shield goes down at once as if hit by an EMP grenade (10 s for deployable low-shield packs, 18 s for mech cluster low-shield generators). High shields, mechanoid personal shields and gravship shields are unaffected. The pulse minigun only exists when the Ratkin race mod is active.</Yuudong2.Feature.PulseMinigunShieldBreak.Desc>
+  <Yuudong2.Feature.RatkinShieldLowShield>Ratkin energy shield deploys a low shield</Yuudong2.Feature.RatkinShieldLowShield>
+  <Yuudong2.Feature.RatkinShieldLowShield.Desc>The ratkin energy shield's "energy shield boost" ability (psylink and psyfocus for a short energy boost) is replaced: anyone wearing the shield can raise a low shield that moves with them. It works like a low-shield pack's shield (bullets go out, not in; burns out after 30 s) but follows the wearer and vanishes if they go down or leave the map. No psylink or psyfocus needed; cooldown 12 hours. Shields already worn change when the save is loaded. Needs the Ratkin race mod and Royalty.</Yuudong2.Feature.RatkinShieldLowShield.Desc>
+  <Yuudong2.RatkinLowShield.Label>raise low shield</Yuudong2.RatkinLowShield.Label>
+  <Yuudong2.RatkinLowShield.Desc>Raise a low shield from the energy shield's projector that moves with you. Like a low-shield pack, bullets can go out but not in, and it burns out after 30 seconds. It vanishes if you go down or leave the map. Cooldown {0}.</Yuudong2.RatkinLowShield.Desc>
+  <Yuudong2.RatkinLowShield.NeedsRoyalty>Needs the Royalty DLC</Yuudong2.RatkinLowShield.NeedsRoyalty>
   <Yuudong2.Feature.RatkinDrawScaleFix>Ratkin pawn rendering fix</Yuudong2.Feature.RatkinDrawScaleFix>
   <Yuudong2.Feature.RatkinDrawScaleFix.Desc>Prevents NewRatkinPlus's gene draw-scale cache from being corrupted by concurrent render threads, which made every pawn invisible. Uses a thread-safe cache for the same calculation. Does nothing without NewRatkinPlus.</Yuudong2.Feature.RatkinDrawScaleFix.Desc>
   <Yuudong2.Feature.TpsDisplay>TPS display</Yuudong2.Feature.TpsDisplay>
@@ -625,6 +632,32 @@ On automatic, the melee weapon is drawn when an enemy is adjacent and the ranged
   <Yuudong2.Feature.WorkRouteOrder.Desc>Vanilla groups nearby filth, crops or paint spots and sorts them once by distance from the starting point, so pawns zigzag between targets on both sides. A nearest-first route is refined and used only when it is shorter. In straight-line distance it is never longer than vanilla.</Yuudong2.Feature.WorkRouteOrder.Desc>
   <Yuudong2.Feature.SurgeryManager>Surgery manager tab</Yuudong2.Feature.SurgeryManager>
   <Yuudong2.Feature.SurgeryManager.Desc>Adds a "surgery" button at the bottom right. It shows each colonist's artificial parts and implants per body part, compares them with an implant plan (preset) by color, and queues the missing surgeries in one click. It also shows the materials needed and optimization nanobot progress; clicking a short material adds a crafting bill at a workbench (an existing bill for it is reused, only its target is raised). The "Health overview" tab lists each colonist's injuries, illness progress and immunity, chronic conditions, scars and missing parts in one table. The last opened tab is remembered.</Yuudong2.Feature.SurgeryManager.Desc>
+  <Yuudong2.Feature.MiningExpedition>Mining expeditions by shuttle</Yuudong2.Feature.MiningExpedition>
+  <Yuudong2.Feature.MiningExpedition.Desc>Right-click a mineral lump found by a long-range mineral scanner, or a resource asteroid found by an orbital scanner, on the world map (with no caravan selected) to send one colonist there in a fuelled player shuttle (such as the Odyssey passenger shuttle). The shuttle burns its own tank on the way out like a normal launch; any shortfall, and all the chemfuel for the flight back, is taken from your stores automatically. No map is generated: the colonist mines for a while (vanilla mining speed plus 50% for hauling and rest) and the shuttle flies back to where it left, filled with ore up to its capacity minus the colonist's weight (or the whole deposit if smaller). What is left of the deposit stays for another trip; a fully mined deposit disappears. Deposit sizes match what vanilla would generate. The colonist must be able to mine and pilot. Threats at the site are not met.</Yuudong2.Feature.MiningExpedition.Desc>
+  <Yuudong2.MiningExpedition.MenuTitle>Mining expedition: {0}</Yuudong2.MiningExpedition.MenuTitle>
+  <Yuudong2.MiningExpedition.Option>Send mining expedition: {0}</Yuudong2.MiningExpedition.Option>
+  <Yuudong2.MiningExpedition.OptionDisabled>Mining expedition ({0}): {1}</Yuudong2.MiningExpedition.OptionDisabled>
+  <Yuudong2.MiningExpedition.OptionDetail>{1} {0}, about {2} (mining {3})</Yuudong2.MiningExpedition.OptionDetail>
+  <Yuudong2.MiningExpedition.Confirm>Send {0} in {1} to mine {2}?
+
+Brings back: {4} {3} ({5} of {6} deposit cells left)
+Flight: about {7} each way
+Mining: about {8}
+Chemfuel: {9} for the flight out from the shuttle tank ({10} topped up from stores), {11} carried from stores for the flight back</Yuudong2.MiningExpedition.Confirm>
+  <Yuudong2.MiningExpedition.Depleted>The {0} deposit here has been fully mined.</Yuudong2.MiningExpedition.Depleted>
+  <Yuudong2.MiningExpedition.NoShuttle>Mining expedition: no fuelled shuttle of your own</Yuudong2.MiningExpedition.NoShuttle>
+  <Yuudong2.MiningExpedition.NoPawn>no colonist who can mine and pilot</Yuudong2.MiningExpedition.NoPawn>
+  <Yuudong2.MiningExpedition.ShuttleBusy>the shuttle is loading or has cargo</Yuudong2.MiningExpedition.ShuttleBusy>
+  <Yuudong2.MiningExpedition.TooFar>out of shuttle range ({0} tiles, up to {1})</Yuudong2.MiningExpedition.TooFar>
+  <Yuudong2.MiningExpedition.NoChemfuel>needs {0} chemfuel in stores, has {1}</Yuudong2.MiningExpedition.NoChemfuel>
+  <Yuudong2.MiningExpedition.PawnUnavailable>{0} cannot go now</Yuudong2.MiningExpedition.PawnUnavailable>
+  <Yuudong2.MiningExpedition.CannotMine>{0} cannot mine</Yuudong2.MiningExpedition.CannotMine>
+  <Yuudong2.MiningExpedition.CannotPilot>{0} cannot pilot a shuttle</Yuudong2.MiningExpedition.CannotPilot>
+  <Yuudong2.MiningExpedition.Failed>Could not send the mining expedition</Yuudong2.MiningExpedition.Failed>
+  <Yuudong2.MiningExpedition.Sent>{0} left for {1} to mine {3} {2}.</Yuudong2.MiningExpedition.Sent>
+  <Yuudong2.MiningExpedition.Arrived>{0} landed and started mining {1}. Back in about {2} plus the flight.</Yuudong2.MiningExpedition.Arrived>
+  <Yuudong2.MiningExpedition.Returning>{0} finished mining and is flying back with {2} {1}.</Yuudong2.MiningExpedition.Returning>
+  <Yuudong2.MiningExpedition.CampInspect>{0} mining {2} {1}. Leaves in {3}.</Yuudong2.MiningExpedition.CampInspect>
   <Yuudong2.Feature.OrderTools>Order tools (replaces AllowTool)</Yuudong2.Feature.OrderTools>
   <Yuudong2.Feature.OrderTools.Desc>Selected features ported from the Allow Tool mod. Adds Haul urgently, Finish off, Select similar and Strip mine to the Orders menu, map-wide commands to the right-click menus of the Haul, Mine, Strip and Cut plants tools, a Drafted hunt toggle for drafted colonists, and clearer Forbid/Allow icons. Designation and work type names match Allow Tool, so urgent-haul designations and work priorities in a save survive removing it. Disabled while Allow Tool itself is active.</Yuudong2.Feature.OrderTools.Desc>
   <Yuudong2.OrderTools.SkippedForAllowTool>[Yuudong2Mod] Allow Tool is active, so the 'Order tools' feature is not applied. It takes over once Allow Tool is disabled.</Yuudong2.OrderTools.SkippedForAllowTool>

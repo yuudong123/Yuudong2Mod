@@ -56,6 +56,8 @@ namespace Yuudong2Mod
             WhenEnabled(Features.EnemyGravship, EngineGroupUtility.AddStatParts);
             WhenEnabled(Features.GravshipNoRange, GravshipNoRangeUtility.ApplyDefPatches);
             WhenEnabled(Features.StackLimit, StackLimitUtility.Apply);
+            WhenEnabled(Features.RatkinShieldLowShield, RatkinShieldLowShieldUtility.ApplyDefPatches);
+            WhenEnabled(Features.UraniumStock, UraniumStockUtility.ApplyDefPatches);
 
             Try(nameof(TraitDegreeFix), () => TraitDegreeFix.Apply(harmony));
 

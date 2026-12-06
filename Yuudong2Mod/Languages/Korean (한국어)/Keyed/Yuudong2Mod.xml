@@ -86,6 +86,8 @@
   <Yuudong2.Feature.TradeShipDropSpot.Desc>건축 &gt; 기타의 물자 낙하 지점을 쓸 수 있습니다. 궤도 상선 구매품, 퀘스트 보상, 왕족 지원 물자, 돌아오는 정착민의 수송 포드가 그 근처에 떨어집니다. 적 공습은 영향을 받지 않습니다. (예전 이름: 궤도 상선 낙하 지점)</Yuudong2.Feature.TradeShipDropSpot.Desc>
   <Yuudong2.Feature.TradeStockBoost>상인 재고 배율</Yuudong2.Feature.TradeStockBoost>
   <Yuudong2.Feature.TradeStockBoost.Desc>궤도 상선, 상단, 정착지, 방문객 상인의 재고와 은에 각각 배율을 곱합니다. 기본값은 상선·상단·정착지 8배, 방문객 1배입니다. (Trading Options)</Yuudong2.Feature.TradeStockBoost.Desc>
+  <Yuudong2.Feature.UraniumStock>상인 우라늄 재고 늘리기</Yuudong2.Feature.UraniumStock>
+  <Yuudong2.Feature.UraniumStock.Desc>플라스틸을 파는 상인(다른 모드 상인 포함)은 우라늄도 플라스틸과 같은 개수만큼 팝니다. 바닐라는 궤도 상선과 상단 대부분이 우라늄을 아예 팔지 않고, 정착지도 플라스틸보다 적게 팝니다. 이미 우라늄을 더 많이 파는 상인은 그대로입니다. 상인 재고 배율은 여기에 그대로 곱해집니다.</Yuudong2.Feature.UraniumStock.Desc>
   <Yuudong2.TradeStock.Note>새로 오는 상인부터 적용됩니다. 이미 와 있는 상인의 재고는 그대로입니다.</Yuudong2.TradeStock.Note>
   <Yuudong2.TradeStock.Orbital>궤도 상선: {0}배</Yuudong2.TradeStock.Orbital>
   <Yuudong2.TradeStock.Caravan>상단: {0}배</Yuudong2.TradeStock.Caravan>
@@ -605,6 +607,11 @@
   <Yuudong2.Feature.RatkinShieldAnyWeapon.Desc>NewRatkinPlus의 방패는 정해진 잡는 방식의 무기 말고는 함께 들 수 없게 막습니다. 이 제한을 없애 어떤 무기든 방패와 함께 들 수 있게 합니다.</Yuudong2.Feature.RatkinShieldAnyWeapon.Desc>
   <Yuudong2.Feature.PulseMinigunShieldBreak>파동 미니건 저각 보호막 무력화</Yuudong2.Feature.PulseMinigunShieldBreak>
   <Yuudong2.Feature.PulseMinigunShieldBreak.Desc>파동 미니건 탄이 저각 보호막에 막히면 EMP 수류탄에 맞은 것처럼 보호막이 바로 꺼집니다(휴대용 저각 보호막 10초, 메카노이드 클러스터의 저각 보호막 생성기 18초). 고각 보호막, 메카노이드 개인 보호막, 중력부양선 보호막은 그대로입니다. 파동 미니건은 랫킨 종족 모드가 있을 때만 있습니다.</Yuudong2.Feature.PulseMinigunShieldBreak.Desc>
+  <Yuudong2.Feature.RatkinShieldLowShield>랫킨 에너지 방패 저각 보호막</Yuudong2.Feature.RatkinShieldLowShield>
+  <Yuudong2.Feature.RatkinShieldLowShield.Desc>랫킨 에너지 방패의 "에너지 부스트" 능력(사이링크와 초집중을 써서 방패 에너지를 잠깐 늘림)을 바꿉니다. 방패를 든 정착민이면 누구나 자기를 따라다니는 저각 보호막을 펼칩니다. 저각 보호막 팩과 같은 보호막이라 탄이 나갈 수는 있어도 들어올 수는 없고 30초 뒤 소진되며, 땅에 놓이지 않고 정착민을 따라 움직입니다. 정착민이 쓰러지거나 맵을 떠나면 사라집니다. 사이링크와 초집중이 필요 없고, 쿨타임은 12시간입니다. 이미 들고 있는 방패도 세이브를 불러오면 바뀝니다. 랫킨 종족 모드와 왕족 DLC가 있어야 합니다.</Yuudong2.Feature.RatkinShieldLowShield.Desc>
+  <Yuudong2.RatkinLowShield.Label>저각 보호막 전개</Yuudong2.RatkinLowShield.Label>
+  <Yuudong2.RatkinLowShield.Desc>에너지 방패의 투사기로 자신을 따라다니는 저각 보호막을 펼칩니다. 저각 보호막 팩처럼 탄이 나갈 수는 있어도 들어올 수는 없고, 30초 뒤 소진됩니다. 쓰러지거나 맵을 떠나면 사라집니다. 쿨타임 {0}.</Yuudong2.RatkinLowShield.Desc>
+  <Yuudong2.RatkinLowShield.NeedsRoyalty>왕족 DLC가 필요합니다</Yuudong2.RatkinLowShield.NeedsRoyalty>
   <Yuudong2.Feature.RatkinDrawScaleFix>Ratkin 폰 그리기 안정화</Yuudong2.Feature.RatkinDrawScaleFix>
   <Yuudong2.Feature.RatkinDrawScaleFix.Desc>NewRatkinPlus의 유전자 크기 캐시가 여러 스레드에서 동시에 쓰이다 깨져, 모든 폰이 안 보이게 되는 문제를 막습니다. 같은 계산을 동시 접근에 안전한 캐시로 대신합니다. NewRatkinPlus가 없으면 아무것도 하지 않습니다.</Yuudong2.Feature.RatkinDrawScaleFix.Desc>
   <Yuudong2.Feature.TpsDisplay>TPS 표시</Yuudong2.Feature.TpsDisplay>
@@ -625,6 +632,32 @@
   <Yuudong2.Feature.WorkRouteOrder.Desc>바닐라는 주변 오물·작물·칠할 곳을 묶은 뒤 출발점에서 가까운 순서로 한 번만 정렬해서, 거리가 비슷한 양쪽을 지그재그로 오갑니다. 가까운 것부터 잇는 순서를 다듬어 이동 거리가 더 짧을 때만 순서를 바꿉니다. 직선 거리로는 바닐라보다 길어지지 않습니다.</Yuudong2.Feature.WorkRouteOrder.Desc>
   <Yuudong2.Feature.SurgeryManager>수술 관리 탭</Yuudong2.Feature.SurgeryManager>
   <Yuudong2.Feature.SurgeryManager.Desc>우하단에 "수술 관리" 버튼을 추가합니다. 정착민마다 부위별로 달린 부품·임플란트를 이식 계획(프리셋)과 비교해 색으로 보여 주고, 부족한 수술을 버튼 하나로 예약합니다. 필요한 재료와 최적화 나노봇 진행 상태도 보여 주고, 모자란 재료 칸을 누르면 작업대에 제작 지시서를 넣습니다(같은 물건 지시서가 있으면 새로 만들지 않고 목표만 올립니다). "건강 총괄" 탭에서는 정착민별 부상, 질병 진행도와 면역, 만성 질환, 흉터, 잃은 부위를 한 표로 봅니다. 마지막으로 연 탭을 기억합니다.</Yuudong2.Feature.SurgeryManager.Desc>
+  <Yuudong2.Feature.MiningExpedition>왕복선 채굴 원정</Yuudong2.Feature.MiningExpedition>
+  <Yuudong2.Feature.MiningExpedition.Desc>캐러밴을 고르지 않은 채 월드맵에서 장거리 광물 탐색기가 찾은 광물 덩어리나 궤도 탐색기가 찾은 자원 소행성을 우클릭하면, 연료로 나는 플레이어 왕복선(오디세이 여객 왕복선 등)에 정착민 1명을 태워 채굴 원정을 보냅니다. 갈 때는 바닐라 발사처럼 왕복선 탱크 연료를 쓰고, 모자란 만큼과 돌아올 때 쓸 화학연료는 창고에서 알아서 꺼내 싣습니다. 맵을 만들지 않고 정착민이 한동안 캔 뒤(바닐라 채굴 속도에 운반·휴식 몫 50% 추가) 출발한 자리로 돌아오며, 왕복선 적재량에서 정착민 1명 무게를 뺀 만큼(광맥이 그보다 작으면 광맥 전부) 광석을 싣고 옵니다. 남은 광맥은 다시 보낼 수 있고, 다 캐면 그 자리가 사라집니다. 광맥 크기는 바닐라가 맵을 만들 때와 같습니다. 채굴과 왕복선 조종을 할 수 있는 정착민만 보낼 수 있고, 그 자리의 위협은 만나지 않습니다.</Yuudong2.Feature.MiningExpedition.Desc>
+  <Yuudong2.MiningExpedition.MenuTitle>채굴 원정: {0}</Yuudong2.MiningExpedition.MenuTitle>
+  <Yuudong2.MiningExpedition.Option>채굴 원정 보내기: {0}</Yuudong2.MiningExpedition.Option>
+  <Yuudong2.MiningExpedition.OptionDisabled>채굴 원정 불가({0}): {1}</Yuudong2.MiningExpedition.OptionDisabled>
+  <Yuudong2.MiningExpedition.OptionDetail>{0} {1}개, 약 {2} (채굴 {3})</Yuudong2.MiningExpedition.OptionDetail>
+  <Yuudong2.MiningExpedition.Confirm>{0}을(를) {1}에 태워 {2}에 채굴 원정을 보낼까요?
+
+가져올 양: {3} {4}개 (광맥 {6}칸 중 {5}칸)
+비행: 편도 약 {7}
+채굴: 약 {8}
+화학연료: 갈 때 왕복선 탱크에서 {9} (창고에서 {10} 보충), 돌아올 때 쓸 {11}은 창고에서 꺼내 싣습니다</Yuudong2.MiningExpedition.Confirm>
+  <Yuudong2.MiningExpedition.Depleted>이곳의 {0} 광맥은 다 캤습니다.</Yuudong2.MiningExpedition.Depleted>
+  <Yuudong2.MiningExpedition.NoShuttle>채굴 원정: 연료로 나는 플레이어 왕복선이 없습니다</Yuudong2.MiningExpedition.NoShuttle>
+  <Yuudong2.MiningExpedition.NoPawn>채굴과 조종을 할 수 있는 정착민이 없습니다</Yuudong2.MiningExpedition.NoPawn>
+  <Yuudong2.MiningExpedition.ShuttleBusy>왕복선이 짐을 싣는 중이거나 화물이 있습니다</Yuudong2.MiningExpedition.ShuttleBusy>
+  <Yuudong2.MiningExpedition.TooFar>왕복선 사거리 밖입니다({0}칸, 최대 {1}칸)</Yuudong2.MiningExpedition.TooFar>
+  <Yuudong2.MiningExpedition.NoChemfuel>창고에 화학연료 {0}이 필요한데 {1}뿐입니다</Yuudong2.MiningExpedition.NoChemfuel>
+  <Yuudong2.MiningExpedition.PawnUnavailable>{0}은(는) 지금 갈 수 없습니다</Yuudong2.MiningExpedition.PawnUnavailable>
+  <Yuudong2.MiningExpedition.CannotMine>{0}은(는) 채굴을 못 합니다</Yuudong2.MiningExpedition.CannotMine>
+  <Yuudong2.MiningExpedition.CannotPilot>{0}은(는) 왕복선을 조종하지 못합니다</Yuudong2.MiningExpedition.CannotPilot>
+  <Yuudong2.MiningExpedition.Failed>채굴 원정을 보내지 못했습니다</Yuudong2.MiningExpedition.Failed>
+  <Yuudong2.MiningExpedition.Sent>{0}이(가) {2} {3}개를 캐러 {1}(으)로 떠났습니다.</Yuudong2.MiningExpedition.Sent>
+  <Yuudong2.MiningExpedition.Arrived>{0}이(가) 내려서 {1}을(를) 캐기 시작했습니다. 약 {2} 뒤에 돌아오는 비행을 시작합니다.</Yuudong2.MiningExpedition.Arrived>
+  <Yuudong2.MiningExpedition.Returning>{0}이(가) 채굴을 마치고 {1} {2}개를 싣고 돌아오는 중입니다.</Yuudong2.MiningExpedition.Returning>
+  <Yuudong2.MiningExpedition.CampInspect>{0}이(가) {1} {2}개를 캐는 중. 출발까지 {3}.</Yuudong2.MiningExpedition.CampInspect>
   <Yuudong2.Feature.OrderTools>지정 도구 모음 (AllowTool 대체)</Yuudong2.Feature.OrderTools>
   <Yuudong2.Feature.OrderTools.Desc>AllowTool 모드에서 쓰던 기능을 옮긴 것입니다. 명령 메뉴에 긴급 운반, 마무리, 비슷한 것 선택, 격자 채굴 도구를 넣고, 운반·채굴·옷 벗기기·식물 자르기 도구의 우클릭 메뉴에 맵 전체 명령을 더합니다. 소집된 정착민에게는 소집 사냥 버튼이 생기고, 금지·허용 도구 아이콘이 알아보기 쉬운 것으로 바뀝니다. 지정과 작업 종류 이름이 AllowTool과 같아서 AllowTool을 빼도 세이브의 긴급 운반 지정과 작업 우선순위가 그대로 남습니다. AllowTool이 켜져 있는 동안에는 이 기능이 꺼집니다.</Yuudong2.Feature.OrderTools.Desc>
   <Yuudong2.OrderTools.SkippedForAllowTool>[Yuudong2Mod] AllowTool이 켜져 있어서 '지정 도구 모음' 기능을 적용하지 않습니다. AllowTool을 끄면 이 기능이 대신합니다.</Yuudong2.OrderTools.SkippedForAllowTool>
