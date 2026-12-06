@@ -407,10 +407,12 @@ namespace Yuudong2Mod
         private static readonly Regex HeightAttribute = new Regex("\\bheight=\"(\\d+)\"");
 
         // 기지 파일 머리말에서 크기만 읽는다. 전체를 불러오는 것보다 훨씬 싸서 받아 둔 기지를 모두 훑을 수 있다.
-        private static bool TryReadSize(string file, out int width, out int height)
+        // cacheable: 파일을 끝까지 읽어 본 결과라 다음에도 같다(읽다가 막힌 파일은 받는 중일 수 있어 다음에 다시 읽는다).
+        private static bool TryReadSize(string file, out int width, out int height, out bool cacheable)
         {
             width = 0;
             height = 0;
+            cacheable = true;
             try
             {
                 using (FileStream stream = File.OpenRead(file))
@@ -438,6 +440,12 @@ namespace Yuudong2Mod
             }
             catch (IOException)
             {
+                cacheable = false;
+                return false;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                cacheable = false;
                 return false;
             }
             catch (InvalidDataException)
@@ -446,20 +454,134 @@ namespace Yuudong2Mod
             }
         }
 
+        // 받아 둔 기지가 수만 개면 맵을 만들 때마다 머리말을 모두 여는 데 몇 분이 걸린다(디스크 캐시가 빈 채로 게임을 켰을 때).
+        // 읽은 크기를 파일 이름·바이트 수와 함께 Config 폴더에 남겨 두고, 새로 생기거나 바뀐 파일만 읽는다. 크기 0은 읽을 수 없는 파일이다.
+        private const string SizeCacheFileName = "Yuudong2Mod_RealRuinsSizes.txt";
+
+        private static Dictionary<string, (long length, int width, int height)> sizeCache;
+
+        private static string SizeCachePath => Path.Combine(GenFilePaths.ConfigFolderPath, SizeCacheFileName);
+
+        private static void LoadSizeCache()
+        {
+            if (sizeCache != null)
+            {
+                return;
+            }
+
+            sizeCache = new Dictionary<string, (long, int, int)>(StringComparer.Ordinal);
+            try
+            {
+                if (!File.Exists(SizeCachePath))
+                {
+                    return;
+                }
+
+                foreach (string line in File.ReadAllLines(SizeCachePath))
+                {
+                    string[] parts = line.Split('\t');
+                    if (parts.Length == 4 && long.TryParse(parts[1], out long length) && int.TryParse(parts[2], out int width) && int.TryParse(parts[3], out int height))
+                    {
+                        sizeCache[parts[0]] = (length, width, height);
+                    }
+                }
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                Log.Warning("[Yuudong2Mod] RealRuinsBases: could not read the blueprint size cache; reading blueprint headers again. " + e.Message);
+            }
+        }
+
+        private static void SaveSizeCache()
+        {
+            try
+            {
+                File.WriteAllLines(SizeCachePath, sizeCache.OrderBy(e => e.Key, StringComparer.Ordinal)
+                    .Select(e => $"{e.Key}\t{e.Value.length}\t{e.Value.width}\t{e.Value.height}"));
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                Log.Warning("[Yuudong2Mod] RealRuinsBases: could not save the blueprint size cache. " + e.Message);
+            }
+        }
+
+        // 받아 둔 기지 파일마다 크기. 캐시에 없거나 바이트 수가 달라진 파일만 머리말을 읽고, 사라진 파일은 캐시에서 뺀다.
+        private static List<BaseInfo> AllSizes()
+        {
+            List<BaseInfo> sizes = new List<BaseInfo>();
+            string folder = (string)getSnapshotsFolder.Invoke(null, null);
+            if (folder.NullOrEmpty() || !Directory.Exists(folder))
+            {
+                return sizes;
+            }
+
+            LoadSizeCache();
+            FileInfo[] files = new DirectoryInfo(folder).GetFiles();
+            Array.Sort(files, (a, b) => string.CompareOrdinal(a.FullName, b.FullName));
+            HashSet<string> present = new HashSet<string>(StringComparer.Ordinal);
+            int read = 0;
+            System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+            foreach (FileInfo info in files)
+            {
+                present.Add(info.Name);
+                int width;
+                int height;
+                if (sizeCache.TryGetValue(info.Name, out (long length, int width, int height) cached) && cached.length == info.Length)
+                {
+                    width = cached.width;
+                    height = cached.height;
+                }
+                else
+                {
+                    read++;
+                    bool ok = TryReadSize(info.FullName, out width, out height, out bool cacheable);
+                    if (!ok)
+                    {
+                        width = 0;
+                        height = 0;
+                    }
+
+                    if (cacheable)
+                    {
+                        sizeCache[info.Name] = (info.Length, width, height);
+                    }
+                    else
+                    {
+                        sizeCache.Remove(info.Name);
+                    }
+                }
+
+                if (width > 0 && height > 0)
+                {
+                    sizes.Add(new BaseInfo { file = info.FullName, width = width, height = height });
+                }
+            }
+
+            List<string> gone = sizeCache.Keys.Where(name => !present.Contains(name)).ToList();
+            foreach (string name in gone)
+            {
+                sizeCache.Remove(name);
+            }
+
+            if (read > 0 || gone.Count > 0)
+            {
+                SaveSizeCache();
+            }
+
+            if (read >= 500)
+            {
+                Log.Message($"[Yuudong2Mod] RealRuinsBases: read the size of {read} new blueprint files in {watch.Elapsed.TotalSeconds:F1}s ({files.Length} in all); later maps use the saved sizes.");
+            }
+
+            return sizes;
+        }
+
         // 맵에 들어가는 기지를 넓이 순으로 줄 세워 큰 쪽 절반만 남긴다.
         private static List<BaseInfo> LargeBases(Map map)
         {
-            List<BaseInfo> fitting = new List<BaseInfo>();
-            foreach (string file in BlueprintFiles())
-            {
-                if (TryReadSize(file, out int width, out int height)
-                    && width <= map.Size.x - EdgeMargin * 2
-                    && height <= map.Size.z - EdgeMargin * 2
-                    && width * height >= MinArea)
-                {
-                    fitting.Add(new BaseInfo { file = file, width = width, height = height });
-                }
-            }
+            List<BaseInfo> fitting = AllSizes()
+                .Where(b => b.width <= map.Size.x - EdgeMargin * 2 && b.height <= map.Size.z - EdgeMargin * 2 && b.width * b.height >= MinArea)
+                .ToList();
 
             fitting.Sort((a, b) => (b.width * b.height).CompareTo(a.width * a.height));
             if (fitting.Count > 1)

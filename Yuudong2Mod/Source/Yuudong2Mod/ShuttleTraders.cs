@@ -33,6 +33,11 @@ namespace Yuudong2Mod
         // 교역 요청도 그렇게 표시돼 있지만 궤도에서는 가까운 지상 정착지를 찾지 못해 만들어지지 않으므로 넣지 않는다.
         public static readonly string[] SpaceQuests = { "OpportunitySite_BanditCamp", "Mission_BanditCamp", "PollutionDump" };
 
+        // 성물 찾기(이념)가 우주 정착지에도 내주는 하위 임무 가운데 왕복선이 데리러 오는 것.
+        // 바닐라는 우주에서 받을 수 있다고 표시하지 않아서, 받으면 왕복선을 보낼 맵을 못 찾고 오류로 끝나 왕복선이 오지 않는다.
+        // 같은 방식인 로열티 산적 기지 임무(Mission_BanditCamp)는 우주에서도 받을 수 있게 표시돼 있으므로 똑같이 맞춘다.
+        public static readonly string[] SpaceMissions = { "AncientComplex_Mission" };
+
         public static void ApplyDefPatches()
         {
             foreach (string name in SpaceQuests)
@@ -43,6 +48,53 @@ namespace Yuudong2Mod
                     quest.canOccurOnAllPlanetLayers = true;
                 }
             }
+
+            foreach (string name in SpaceMissions)
+            {
+                QuestScriptDef quest = DefDatabase<QuestScriptDef>.GetNamedSilentFail(name);
+                if (quest != null && quest.layerWhitelist.NullOrEmpty() && !quest.neverPossibleInSpace)
+                {
+                    quest.everAcceptableInSpace = true;
+                }
+            }
+        }
+
+        private static readonly AccessTools.FieldRef<TransportShip, List<ShipJob>> ShipJobs = AccessTools.FieldRefAccess<TransportShip, List<ShipJob>>("shipJobs");
+
+        // 위 임무를 이 수정 전에 받아 왕복선 도착 지시가 오류로 끝난 퀘스트는, 불러올 때 그 지시를 한 번 다시 보낸다.
+        // 받는 순간(퀘스트 시작 신호)에 내려야 했던 도착 지시 가운데 배가 아직 아무 일도 받지 않은 것만 고른다(배는 시작됨으로 표시돼 있어도 할 일이 비어 있다).
+        public static int ResendFailedMissionShuttles()
+        {
+            int resent = 0;
+            foreach (Quest quest in Find.QuestManager.QuestsListForReading)
+            {
+                if (quest.State != QuestState.Ongoing || quest.root == null || !SpaceMissions.Contains(quest.root.defName))
+                {
+                    continue;
+                }
+
+                foreach (RimWorld.QuestGen.QuestPart_AddShipJob_Arrive part in quest.PartsListForReading.OfType<RimWorld.QuestGen.QuestPart_AddShipJob_Arrive>().ToList())
+                {
+                    TransportShip ship = part.transportShip;
+                    if (part.inSignal != quest.InitiateSignal || ship == null || ship.Disposed || ship.curJob != null
+                        || ship.ShipExistsAndIsSpawned || ShipJobs(ship).Count > 0)
+                    {
+                        continue;
+                    }
+
+                    // 실패할 때 바닐라가 내릴 맵을 null로 지워 두었다. 그대로 다시 보내면 바닐라가 받을 수 있는 정착지 맵을 다시 찾는다.
+                    if (part.mapOfPawn == null && (part.mapParent == null || !part.mapParent.HasMap) && quest.TryFindNewSuitableMapParentForRetarget() == null)
+                    {
+                        continue;
+                    }
+
+                    part.Notify_QuestSignalReceived(new Signal(part.inSignal));
+                    resent++;
+                    Log.Message($"[Yuudong2Mod] ShuttleTraders: sent the missing shuttle for the quest '{quest.name}' that was accepted in space.");
+                }
+            }
+
+            return resent;
         }
 
         public static ThingDef CargoShuttleDef => DefDatabase<ThingDef>.GetNamedSilentFail("Yuudong2_CargoShuttle");
@@ -599,6 +651,11 @@ namespace Yuudong2Mod
             foreach (ShuttleTraderVisit visit in visits)
             {
                 SecureShips(visit);
+            }
+
+            if (Yuudong2Mod.AppliedFeatures.Contains(Features.ShuttleTraders))
+            {
+                ShuttleTraderUtility.ResendFailedMissionShuttles();
             }
         }
 

@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -34,6 +35,7 @@ namespace Yuudong2Test
             ("bench apparel repair", BenchApparelRepair),
             ("bench weapon repair", BenchWeaponRepair),
             ("repair diagnosis", RepairDiagnosis),
+            ("power diagnosis", PowerDiagnosis),
             ("litter decay", LitterDecay),
             ("multi haul", MultiHaul),
             ("multi load", MultiLoad),
@@ -52,6 +54,8 @@ namespace Yuudong2Test
             ("quality durability", QualityDurability),
             ("policy weapons", PolicyWeapons),
             ("pulse minigun", PulseMinigun),
+            ("pulse minigun shield break", PulseMinigunShieldBreakProbe),
+            ("close threat first", CloseThreatFirstProbe),
             ("weapon auto equip", WeaponAutoEquip),
             ("trader request cooldown", TraderRequestCooldownProbe),
             ("gravship sites", GravshipSitesProbe),
@@ -487,6 +491,54 @@ namespace Yuudong2Test
             }
 
             sb.AppendLine(bad == 0 ? "PASS" : $"FAIL: {bad}");
+        }
+
+        // 전력망 갱신이 매 프레임 터질 때: 설정(props)이 빈 전력 컴프와, 걸려 있는 전력망 대기 작업을 적는다(진단).
+        private static void PowerDiagnosis(StringBuilder sb)
+        {
+            foreach (Map map in Find.Maps)
+            {
+                int comps = 0;
+                foreach (Thing thing in map.listerThings.AllThings)
+                {
+                    if (!(thing is ThingWithComps twc))
+                    {
+                        continue;
+                    }
+                    foreach (ThingComp comp in twc.AllComps)
+                    {
+                        if (!(comp is CompPower power))
+                        {
+                            continue;
+                        }
+                        comps++;
+                        if (power.props == null || power.parent == null)
+                        {
+                            sb.AppendLine($"FAIL {map}: {thing} ({thing.def.defName}) at {thing.Position} has a {comp.GetType().Name} with props {(power.props == null ? "null" : power.props.GetType().Name)}, parent {(power.parent == null ? "null" : "ok")}");
+                        }
+                    }
+                }
+                IList pending = Traverse.Create(map.powerNetManager).Field("delayedActions").GetValue<IList>();
+                sb.AppendLine($"info: {map}: {comps} power comps, {pending?.Count ?? 0} pending power net actions");
+                if (pending != null)
+                {
+                    foreach (object action in pending)
+                    {
+                        Traverse a = Traverse.Create(action);
+                        CompPower power = a.Field("compPower").GetValue<CompPower>();
+                        sb.AppendLine($"  pending {a.Field("type").GetValue()} at {a.Field("position").GetValue()}: {power?.parent?.ToString() ?? "null parent"} spawned {power?.parent?.Spawned} props {(power?.props == null ? "null" : "ok")}");
+                    }
+                }
+                try
+                {
+                    map.powerNetManager.UpdatePowerNetsAndConnections_First();
+                    sb.AppendLine($"ok   {map}: power net update runs");
+                }
+                catch (Exception e)
+                {
+                    sb.AppendLine($"FAIL {map}: power net update throws {e.GetType().Name}: {e.Message} | {e.StackTrace}");
+                }
+            }
         }
 
         // 실제 세이브의 정착민마다 수선하러 가지 않는 이유를 적는다(검사가 아니라 진단). 아무것도 바꾸기 전에 먼저 돈다.
@@ -1414,6 +1466,128 @@ namespace Yuudong2Test
         }
 
         // 랫킨 모드가 있을 때 파동 미니건과 광폭쥐 프로젝트가 읽혔는지, 연결과 수치, 랫킨 정착민이 장착해 쏠 수 있는지 본다.
+        // 가까운 적 먼저 쏘기: 방금 쏘던 먼 적(+40)보다 5칸 앞까지 온 적의 점수가 높아야 한다.
+        private static void CloseThreatFirstProbe(StringBuilder sb)
+        {
+            if (!Yuudong2Mod.Yuudong2Mod.AppliedFeatures.Contains(Features.CloseThreatFirst))
+            {
+                sb.AppendLine("skipped: feature not applied");
+                return;
+            }
+            int bad = 0;
+            void Check(bool ok, string text)
+            {
+                bad += ok ? 0 : 1;
+                sb.AppendLine($"{(ok ? "ok  " : "FAIL")} {text}");
+            }
+            Map map = Find.AnyPlayerHomeMap;
+            Pawn shooter = map?.mapPawns.FreeColonistsSpawned.FirstOrDefault(p => !p.Downed && p.equipment?.Primary != null && p.equipment.Primary.def.IsRangedWeapon);
+            Faction enemy = Find.FactionManager.AllFactionsVisible.FirstOrDefault(f => !f.IsPlayer && f.HostileTo(Faction.OfPlayer) && f.def.humanlikeFaction);
+            if (shooter == null || enemy == null)
+            {
+                sb.AppendLine("skipped: no colonist with a gun or no hostile faction");
+                return;
+            }
+            bool Open(IntVec3 c) => c.InBounds(map) && c.Standable(map) && c.GetFirstPawn(map) == null;
+            IntVec3 near = GenRadial.RadialCellsAround(shooter.Position, 5f, true).Where(c => c.DistanceTo(shooter.Position) >= 4.5f && Open(c)).FirstOrDefault();
+            IntVec3 far = GenRadial.RadialCellsAround(shooter.Position, 30f, true).Where(c => c.DistanceTo(shooter.Position) >= 28f && Open(c)).FirstOrDefault();
+            if (!near.IsValid || !far.IsValid)
+            {
+                sb.AppendLine("skipped: no open cells at 5 and 30 cells");
+                return;
+            }
+            Pawn closeOne = (Pawn)GenSpawn.Spawn(PawnGenerator.GeneratePawn(PawnKindDefOf.Villager, enemy), near, map);
+            Pawn farOne = (Pawn)GenSpawn.Spawn(PawnGenerator.GeneratePawn(PawnKindDefOf.Villager, enemy), far, map);
+            try
+            {
+                shooter.mindState.lastAttackTargetTick = Find.TickManager.TicksGame;
+                shooter.mindState.lastAttackedTarget = farOne;
+                MethodInfo score = AccessTools.Method(typeof(AttackTargetFinder), "GetShootingTargetScore");
+                Verb verb = shooter.CurrentEffectiveVerb;
+                float closeScore = (float)score.Invoke(null, new object[] { closeOne, shooter, verb });
+                float farScore = (float)score.Invoke(null, new object[] { farOne, shooter, verb });
+                Check(closeScore > farScore, $"enemy 5 cells away {closeScore:F0} beats the far one just shot at {farScore:F0}");
+                float enemyView = CloseThreatFirstUtility.Bonus(shooter, closeOne);
+                Check(enemyView == 0f, $"enemies choosing targets get no bonus: {enemyView}");
+            }
+            finally
+            {
+                closeOne.Destroy();
+                farOne.Destroy();
+                shooter.mindState.lastAttackedTarget = null;
+            }
+            sb.AppendLine(bad == 0 ? "PASS" : $"FAIL: {bad}");
+        }
+
+        // 파동 미니건 탄이 저각 보호막에 막히면 EMP처럼 보호막이 꺼지고(무력화), 보통 탄은 그대로 막힌다.
+        private static void PulseMinigunShieldBreakProbe(StringBuilder sb)
+        {
+            if (!Yuudong2Mod.Yuudong2Mod.AppliedFeatures.Contains(Features.PulseMinigunShieldBreak) || PulseMinigunShieldBreakUtility.Bullet == null)
+            {
+                sb.AppendLine("skipped: feature not applied or no pulse minigun (needs the Ratkin race mod)");
+                return;
+            }
+            int bad = 0;
+            void Check(bool ok, string text)
+            {
+                bad += ok ? 0 : 1;
+                sb.AppendLine($"{(ok ? "ok  " : "FAIL")} {text}");
+            }
+            Map map = Find.AnyPlayerHomeMap;
+            Pawn shooter = map?.mapPawns.FreeColonistsSpawned.FirstOrDefault(p => !p.Downed);
+            Faction enemy = Find.FactionManager.AllFactionsVisible.FirstOrDefault(f => !f.IsPlayer && f.HostileTo(Faction.OfPlayer));
+            ThingDef broadshield = DefDatabase<ThingDef>.GetNamedSilentFail("BroadshieldProjector");
+            ThingDef plainBullet = DefDatabase<ThingDef>.GetNamedSilentFail("Bullet_Revolver");
+            if (shooter == null || enemy == null || broadshield == null || plainBullet == null)
+            {
+                sb.AppendLine("skipped: no shooter, hostile faction, broadshield or revolver bullet");
+                return;
+            }
+            float radius = broadshield.GetCompProperties<CompProperties_ProjectileInterceptor>().radius;
+            bool Free(IntVec3 c) => c.InBounds(map) && c.Standable(map) && !c.Fogged(map) && c.GetFirstPawn(map) == null && c.GetEdifice(map) == null
+                && GenRadial.RadialCellsAround(c, radius + 3f, true).All(x => x.InBounds(map) && x.Standable(map));
+            if (!CellFinder.TryFindRandomCellNear(shooter.Position, map, 40, Free, out IntVec3 spot))
+            {
+                sb.AppendLine("skipped: no open spot for a broadshield");
+                return;
+            }
+
+            // 보호막 밖에서 안으로 들어오는 탄 하나를 보호막에 직접 대어 본다.
+            bool Shoot(ThingDef bulletDef, out Thing shield, out CompProjectileInterceptor comp)
+            {
+                shield = GenSpawn.Spawn(ThingMaker.MakeThing(broadshield), spot, map);
+                shield.SetFaction(enemy);
+                comp = shield.TryGetComp<CompProjectileInterceptor>();
+                Traverse.Create(comp).Field("startedChargingTick").SetValue(-999999);
+                IntVec3 from = spot + new IntVec3((int)radius + 2, 0, 0);
+                Projectile bullet = (Projectile)GenSpawn.Spawn(ThingMaker.MakeThing(bulletDef), from, map);
+                bullet.Launch(shooter, from.ToVector3Shifted(), new LocalTargetInfo(spot), new LocalTargetInfo(spot), ProjectileHitFlags.All);
+                UnityEngine.Vector3 outside = spot.ToVector3Shifted() + new UnityEngine.Vector3(radius + 0.6f, 0f, 0f);
+                UnityEngine.Vector3 inside = spot.ToVector3Shifted() + new UnityEngine.Vector3(radius - 0.6f, 0f, 0f);
+                bool blocked = comp.CheckIntercept(bullet, outside, inside);
+                if (!bullet.Destroyed)
+                {
+                    bullet.Destroy();
+                }
+                return blocked;
+            }
+
+            bool plainBlocked = Shoot(plainBullet, out Thing plainShield, out CompProjectileInterceptor plainComp);
+            Check(plainBlocked && plainComp.Active, $"a revolver bullet is stopped and the low shield stays up (blocked {plainBlocked}, active {plainComp.Active})");
+            if (!plainShield.Destroyed)
+            {
+                plainShield.Destroy();
+            }
+            bool pulseBlocked = Shoot(PulseMinigunShieldBreakUtility.Bullet, out Thing pulseShield, out CompProjectileInterceptor pulseComp);
+            string disarmed = pulseComp.CompInspectStringExtra() ?? "";
+            Check(pulseBlocked && !pulseComp.Active && !pulseShield.Destroyed, $"a pulse minigun round is stopped and disarms the low shield like an EMP (blocked {pulseBlocked}, active {pulseComp.Active}, projector still there {!pulseShield.Destroyed}): {disarmed.Replace("\n", " | ")}");
+            if (!pulseShield.Destroyed)
+            {
+                pulseShield.Destroy();
+            }
+            sb.AppendLine(bad == 0 ? "PASS" : $"FAIL: {bad}");
+        }
+
         private static void PulseMinigun(StringBuilder sb)
         {
             int bad = 0;
@@ -2774,6 +2948,25 @@ namespace Yuudong2Test
                 Check(quest.canOccurOnAllPlanetLayers, $"{name} is open on the orbit layer; can generate for the space settlement now: {canRun}");
             }
 
+            foreach (string name in ShuttleTraderUtility.SpaceMissions)
+            {
+                QuestScriptDef quest = DefDatabase<QuestScriptDef>.GetNamedSilentFail(name);
+                if (quest == null)
+                {
+                    sb.AppendLine($"info: {name} not loaded");
+                    continue;
+                }
+                Check(quest.everAcceptableInSpace && quest.IsParentSuitableForQuest(map.Parent), $"{name} accepts the space settlement as its home map (a relic hunt mission shuttle can come)");
+            }
+            foreach (Quest stuck in Find.QuestManager.QuestsListForReading.Where(q => q.State == QuestState.Ongoing && q.root != null && ShuttleTraderUtility.SpaceMissions.Contains(q.root.defName)))
+            {
+                foreach (RimWorld.QuestGen.QuestPart_AddShipJob_Arrive part in stuck.PartsListForReading.OfType<RimWorld.QuestGen.QuestPart_AddShipJob_Arrive>())
+                {
+                    TransportShip ship = part.transportShip;
+                    sb.AppendLine($"info: ongoing mission '{stuck.name}': arrive job on {part.inSignal}, ship started {ship?.started}, current job {ship?.curJob?.def.defName ?? "none"}, ship spawned {ship?.ShipExistsAndIsSpawned}");
+                }
+            }
+
             GameComponent_ShuttleTraders comp = GameComponent_ShuttleTraders.Instance;
             int before = comp.visits.Count;
             ShuttleTraderUtility.StartVisitors(map, new IncidentParms { target = map, forced = true }, out string report);
@@ -3298,7 +3491,12 @@ namespace Yuudong2Test
                 sb.AppendLine($"map {map.Size.x}x{map.Size.z} generated in {(DateTime.UtcNow - start).TotalSeconds:F1}s");
                 if (expectRuins)
                 {
-                    sb.AppendLine($"real ruins bases: {RealRuinsBridge.BlueprintFiles().Length} downloaded, {RealRuinsBridge.LargeBaseCount(map)} in the large pool for this map size");
+                    DateTime poolStart = DateTime.UtcNow;
+                    int pool = RealRuinsBridge.LargeBaseCount(map);
+                    double poolSeconds = (DateTime.UtcNow - poolStart).TotalSeconds;
+                    bool fast = poolSeconds < 3;
+                    bad += fast ? 0 : 1;
+                    sb.AppendLine($"{(fast ? "ok  " : "FAIL")} real ruins bases: {RealRuinsBridge.BlueprintFiles().Length} downloaded, {pool} in the large pool for this map size, listed again in {poolSeconds:F2}s from the size cache");
                 }
 
                 List<Pawn> defenders = map.mapPawns.AllPawnsSpawned.Where(p => p.Faction == settlement.Faction).ToList();
