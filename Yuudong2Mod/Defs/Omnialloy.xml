@@ -15,9 +15,8 @@
     <label>omnialloy</label>
     <description>Plasteel and uranium fused with gold and silver into one alloy that works as metal, stone, wood, fabric or leather alike. It never burns, does not slow down construction or crafting, makes buildings beautiful and keeps rooms as clean as sterile tile.</description>
     <graphicData>
-      <texPath>Things/Item/Resource/Silver</texPath>
+      <texPath>Yuudong2/Things/Omnialloy</texPath>
       <graphicClass>Graphic_StackCount</graphicClass>
-      <color>(205,190,245)</color>
     </graphicData>
     <soundInteract>Metal_Drop</soundInteract>
     <soundDrop>Metal_Drop</soundDrop>
@@ -52,7 +51,8 @@
       <appearance>Metal</appearance>
       <commonality>0</commonality>
       <constructEffect>ConstructMetal</constructEffect>
-      <color>(205,190,245)</color>
+      <!-- 천상비늘(Miho_CelestialScale)과 같은 색: 이 재료로 만든 건물·옷·무기가 같은 흰색으로 보인다. -->
+      <color>(254,254,254)</color>
       <soundImpactBullet>BulletImpact_Metal</soundImpactBullet>
       <soundMeleeHitSharp>MeleeHit_Metal_Sharp</soundMeleeHitSharp>
       <soundMeleeHitBlunt>MeleeHit_Metal_Blunt</soundMeleeHitBlunt>
@@ -145,7 +145,7 @@
     <label>omnialloy tile</label>
     <renderPrecedence>244</renderPrecedence>
     <description>Omnialloy tiles. As beautiful as gold tile, as clean as sterile tile, and quick to clean.</description>
-    <color>(0.70, 0.65, 0.85)</color>
+    <color>(0.95, 0.95, 0.97)</color>
     <statBases>
       <WorkToBuild>800</WorkToBuild>
       <Beauty>11</Beauty>

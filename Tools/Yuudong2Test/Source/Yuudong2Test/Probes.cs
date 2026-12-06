@@ -1591,6 +1591,11 @@ namespace Yuudong2Test
             Check(recipe != null && bench != null && bench.AllRecipes.Contains(recipe) && recipe.products.Any(p => p.thingDef == alloy),
                 $"fabrication bench makes it from {string.Join(", ", recipe?.ingredients.Select(i => i.Summary) ?? Enumerable.Empty<string>())}");
             Check(alloy.label == "만능합금" || alloy.label == "omnialloy", $"label {alloy.label}");
+            string[] textures = { "a", "b", "c" };
+            Check(textures.All(s => ContentFinder<Texture2D>.Get("Yuudong2/Things/Omnialloy/Omnialloy_" + s, false) != null), "item textures a, b, c load");
+            Color celestialColor = scale?.stuffProps.color ?? new Color32(254, 254, 254, 255);
+            Check(Mathf.Abs(sp.color.r - celestialColor.r) < 0.01f && Mathf.Abs(sp.color.g - celestialColor.g) < 0.01f && Mathf.Abs(sp.color.b - celestialColor.b) < 0.01f,
+                $"stuff color {sp.color} matches the celestial scale {celestialColor}; an omnialloy wall draws in {wall.DrawColor}");
             sb.AppendLine(bad == 0 ? "PASS" : $"FAIL: {bad}");
         }
 
