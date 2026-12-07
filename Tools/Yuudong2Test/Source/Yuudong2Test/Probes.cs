@@ -59,6 +59,7 @@ namespace Yuudong2Test
             ("ratkin low shield", RatkinLowShieldProbe),
             ("uranium stock", UraniumStockProbe),
             ("mining expedition", MiningExpeditionProbe),
+            ("gravship land adjacent", GravshipLandAdjacentProbe),
             ("close threat first", CloseThreatFirstProbe),
             ("weapon auto equip", WeaponAutoEquip),
             ("trader request cooldown", TraderRequestCooldownProbe),
@@ -3279,6 +3280,91 @@ namespace Yuudong2Test
                 $"bigger need raises the same bill: {more.outcome}, target {first.bill?.targetCount}");
             Check(BillsFor(item) == 1, $"bills for {item.label} on the map: {BillsFor(item)}");
             first.bill?.billStack?.Delete(first.bill);
+
+            // 강화 부품(고급 생체공학 척추)은 일반 부품(생체공학 척추)을 재료로 쓰므로, 재료 칸이 일반 부품도 센다.
+            ThingDef advanced = DefDatabase<ThingDef>.GetNamedSilentFail("AdvancedBionicSpine");
+            ThingDef basic = DefDatabase<ThingDef>.GetNamedSilentFail("BionicSpine");
+            if (advanced != null && basic != null)
+            {
+                var parts = Yuudong2Mod.SurgeryManager.SurgeryCrafting.PartIngredients(advanced, 2);
+                Check(parts.Any(p => p.Key == basic && p.Value == 2), $"advanced bionic spine x2 needs: {string.Join(", ", parts.Select(p => p.Key.defName + " x" + p.Value))}");
+                int haveAdvanced = Yuudong2Mod.SurgeryManager.SurgeryPlanner.CountOnMap(map, advanced);
+                int haveBasic = Yuudong2Mod.SurgeryManager.SurgeryPlanner.CountOnMap(map, basic);
+                var need = Yuudong2Mod.SurgeryManager.SurgeryCrafting.WithPartIngredients(map, new Dictionary<ThingDef, int> { { advanced, haveAdvanced + 2 } });
+                Check(need.TryGetValue(basic, out int nb) && nb == 2, $"materials bar with 2 missing advanced spines (have {haveAdvanced}, basic {haveBasic}) also asks for basic spines: {nb}");
+                var none = Yuudong2Mod.SurgeryManager.SurgeryCrafting.WithPartIngredients(map, new Dictionary<ThingDef, int> { { advanced, haveAdvanced } });
+                Check(!none.ContainsKey(basic), "no basic spines asked when no advanced spine is missing");
+                Check(Yuudong2Mod.SurgeryManager.SurgeryCrafting.PartIngredients(basic, 1).Count == 0, "basic spine needs no other part (plasteel and components are not chased)");
+            }
+            else
+            {
+                sb.AppendLine("skipped part chain: no advanced bionic spine mod");
+            }
+            sb.AppendLine(bad == 0 ? "PASS" : $"FAIL: {bad}");
+        }
+
+        // 중력선 착륙: 우주 맵에서 지면과 맞닿기만 해도 연결된 것으로 본다.
+        private static void GravshipLandAdjacentProbe(StringBuilder sb)
+        {
+            int bad = 0;
+            void Check(bool ok, string text)
+            {
+                bad += ok ? 0 : 1;
+                sb.AppendLine($"{(ok ? "ok  " : "FAIL")} {text}");
+            }
+            Type patch = AccessTools.TypeByName("Yuudong2Mod.Designator_MoveGravship_ValidGravshipLocation_Patch");
+            System.Reflection.MethodInfo target = AccessTools.Method(typeof(Designator_MoveGravship), "ValidGravshipLocation");
+            Check(patch != null && target != null, "patch class and vanilla method found");
+            if (patch == null || target == null)
+            {
+                sb.AppendLine("FAIL: 1");
+                return;
+            }
+            var info = Harmony.GetPatchInfo(target);
+            Check(info != null && info.Prefixes.Any(p => p.PatchMethod.DeclaringType == patch), $"ValidGravshipLocation is patched: {info?.Prefixes.Count ?? 0} prefixes");
+            Check(AccessTools.Field(patch, "GetSizeRotAdjustedCell").GetValue(null) != null && AccessTools.Field(patch, "IsValidCell").GetValue(null) != null, "vanilla helpers resolved");
+
+            Map map = Find.CurrentMap ?? Find.AnyPlayerHomeMap;
+            if (map == null)
+            {
+                sb.AppendLine("skipped cell test: no map");
+                sb.AppendLine(bad == 0 ? "PASS" : $"FAIL: {bad}");
+                return;
+            }
+            var touches = AccessTools.Method(patch, "TouchesLand");
+            bool Touches(IntVec3 root, List<IntVec3> cells) => (bool)touches.Invoke(null, new object[] { root, cells, map });
+
+            // 맵 가운데 7x5 구역을 잠깐 우주로 바꾸고 왼쪽 가운데 한 칸만 지면으로 둔다. 끝나면 원래 지형으로 되돌린다(세이브는 저장하지 않는다).
+            IntVec3 land = map.Center;
+            CellRect area = new CellRect(land.x, land.z - 2, 7, 5);
+            Dictionary<IntVec3, TerrainDef> old = area.Cells.ToDictionary(c => c, c => c.GetTerrain(map));
+            try
+            {
+                foreach (IntVec3 c in area.Cells)
+                {
+                    if (c != land)
+                    {
+                        map.terrainGrid.SetTerrain(c, TerrainDefOf.Space);
+                    }
+                }
+                Check(land.GetTerrain(map) != TerrainDefOf.Space && (land + IntVec3.East).GetTerrain(map) == TerrainDefOf.Space, $"test area: land {land.GetTerrain(map).defName}, next {(land + IntVec3.East).GetTerrain(map).defName}");
+                List<IntVec3> ship = new List<IntVec3> { IntVec3.Zero, IntVec3.East, IntVec3.East * 2 };
+                Check(Touches(land + IntVec3.East, ship), "ship right next to land counts as connected");
+                Check(!Touches(land + IntVec3.East * 2, new List<IntVec3> { IntVec3.Zero, IntVec3.East }), "ship one cell away from land does not");
+                Check(!Touches(land + IntVec3.East + IntVec3.North, new List<IntVec3> { IntVec3.Zero, IntVec3.East }), "ship touching land only diagonally does not");
+                Check(Touches(land, ship), "ship overlapping land still counts");
+            }
+            finally
+            {
+                foreach (KeyValuePair<IntVec3, TerrainDef> kv in old)
+                {
+                    if (kv.Key.GetTerrain(map) != kv.Value)
+                    {
+                        map.terrainGrid.SetTerrain(kv.Key, kv.Value);
+                    }
+                }
+            }
+            Check(area.Cells.All(c => c.GetTerrain(map) == old[c]), "terrain restored");
             sb.AppendLine(bad == 0 ? "PASS" : $"FAIL: {bad}");
         }
 

@@ -62,6 +62,63 @@ namespace Yuudong2Mod.SurgeryManager
             return missing <= 0 ? 0 : (missing + perCraft - 1) / System.Math.Max(1, perCraft);
         }
 
+        // 강화 부품처럼 다른 부품을 재료로 쓰는 부품(고급 생체공학 척추 ← 생체공학 척추 등)이 모자란 개수만큼 만들려면 드는 재료 부품과 개수.
+        // 부품끼리만 본다(플라스틸·부품 같은 일반 재료는 넣지 않는다).
+        public static List<KeyValuePair<ThingDef, int>> PartIngredients(ThingDef item, int missing)
+        {
+            List<KeyValuePair<ThingDef, int>> parts = new List<KeyValuePair<ThingDef, int>>();
+            RecipeDef recipe = RecipesMaking(item).OrderByDescending(r => r.AvailableNow).FirstOrDefault();
+            if (missing <= 0 || recipe?.ingredients == null)
+            {
+                return parts;
+            }
+
+            int crafts = CraftsFor(recipe, item, missing);
+            foreach (IngredientCount ingredient in recipe.ingredients)
+            {
+                if (!ingredient.IsFixedIngredient)
+                {
+                    continue;
+                }
+                ThingDef part = ingredient.FixedIngredient;
+                if (part == null || part == item || !IsPart(part) || !RecipesMaking(part).Any())
+                {
+                    continue;
+                }
+                parts.Add(new KeyValuePair<ThingDef, int>(part, crafts * System.Math.Max(1, (int)System.Math.Ceiling(ingredient.GetBaseCount()))));
+            }
+            return parts;
+        }
+
+        private static bool IsPart(ThingDef def)
+        {
+            return def.isTechHediff || def.IsWithinCategory(ThingCategoryDefOf.BodyParts);
+        }
+
+        // 계획에 필요한 부품 개수에, 모자란 강화 부품을 만드는 데 드는 재료 부품까지 더한다. 강화가 여러 단계면 세 단계까지 따라간다.
+        public static Dictionary<ThingDef, int> WithPartIngredients(Map map, Dictionary<ThingDef, int> planned)
+        {
+            Dictionary<ThingDef, int> total = new Dictionary<ThingDef, int>(planned);
+            for (int pass = 0; pass < 3; pass++)
+            {
+                Dictionary<ThingDef, int> next = new Dictionary<ThingDef, int>(planned);
+                foreach (KeyValuePair<ThingDef, int> kv in total)
+                {
+                    foreach (KeyValuePair<ThingDef, int> part in PartIngredients(kv.Key, kv.Value - SurgeryPlanner.CountOnMap(map, kv.Key)))
+                    {
+                        next[part.Key] = (next.TryGetValue(part.Key, out int n) ? n : 0) + part.Value;
+                    }
+                }
+                bool same = next.Count == total.Count && next.All(kv => total.TryGetValue(kv.Key, out int t) && t == kv.Value);
+                total = next;
+                if (same)
+                {
+                    break;
+                }
+            }
+            return total;
+        }
+
         public static Result Order(Map map, ThingDef item, int target)
         {
             Bill_Production existing = ExistingBill(map, item, out Building existingBench);

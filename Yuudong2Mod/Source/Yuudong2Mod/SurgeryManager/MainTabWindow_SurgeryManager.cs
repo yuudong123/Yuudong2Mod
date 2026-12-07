@@ -376,6 +376,9 @@ namespace Yuudong2Mod.SurgeryManager
                 }
             }
 
+            // 강화 부품을 만드는 데 드는 일반 부품(예: 생체공학 척추)도 재료 칸에 함께 보인다.
+            need = SurgeryCrafting.WithPartIngredients(map, need);
+
             Widgets.Label(new Rect(rect.x, rect.y + 4f, 60f, 24f), "Yuudong2.Surgery.Materials".Translate());
             float x = rect.x + 64f;
             foreach (KeyValuePair<ThingDef, int> kv in need.OrderBy(kv => kv.Key.label))
@@ -403,11 +406,37 @@ namespace Yuudong2Mod.SurgeryManager
                     }
                     else
                     {
-                        OrderCraft(map, kv.Key, kv.Value);
+                        OrderCraftWithParts(map, kv.Key, need);
                     }
                 }
 
                 x += width + 6f;
+            }
+        }
+
+        // 강화 부품을 누르면 그 재료가 되는 일반 부품도 모자란 만큼 같이 지시서를 넣는다.
+        private static void OrderCraftWithParts(Map map, ThingDef item, Dictionary<ThingDef, int> need)
+        {
+            OrderCraft(map, item, need[item]);
+            HashSet<ThingDef> done = new HashSet<ThingDef> { item };
+            List<ThingDef> queue = new List<ThingDef> { item };
+            for (int i = 0; i < queue.Count && i < 8; i++)
+            {
+                ThingDef current = queue[i];
+                int target = need.TryGetValue(current, out int t) ? t : 0;
+                foreach (KeyValuePair<ThingDef, int> part in SurgeryCrafting.PartIngredients(current, target - SurgeryPlanner.CountOnMap(map, current)))
+                {
+                    if (!done.Add(part.Key))
+                    {
+                        continue;
+                    }
+                    int partTarget = need.TryGetValue(part.Key, out int pt) ? pt : part.Value;
+                    if (SurgeryPlanner.CountOnMap(map, part.Key) < partTarget)
+                    {
+                        OrderCraft(map, part.Key, partTarget);
+                    }
+                    queue.Add(part.Key);
+                }
             }
         }
 

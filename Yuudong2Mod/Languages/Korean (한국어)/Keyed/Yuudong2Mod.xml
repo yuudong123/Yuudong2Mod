@@ -631,7 +631,7 @@
   <Yuudong2.Feature.WorkRouteOrder>청소·수확·칠하기 동선 정리</Yuudong2.Feature.WorkRouteOrder>
   <Yuudong2.Feature.WorkRouteOrder.Desc>바닐라는 주변 오물·작물·칠할 곳을 묶은 뒤 출발점에서 가까운 순서로 한 번만 정렬해서, 거리가 비슷한 양쪽을 지그재그로 오갑니다. 가까운 것부터 잇는 순서를 다듬어 이동 거리가 더 짧을 때만 순서를 바꿉니다. 직선 거리로는 바닐라보다 길어지지 않습니다.</Yuudong2.Feature.WorkRouteOrder.Desc>
   <Yuudong2.Feature.SurgeryManager>수술 관리 탭</Yuudong2.Feature.SurgeryManager>
-  <Yuudong2.Feature.SurgeryManager.Desc>우하단에 "수술 관리" 버튼을 추가합니다. 정착민마다 부위별로 달린 부품·임플란트를 이식 계획(프리셋)과 비교해 색으로 보여 주고, 부족한 수술을 버튼 하나로 예약합니다. 필요한 재료와 최적화 나노봇 진행 상태도 보여 주고, 모자란 재료 칸을 누르면 작업대에 제작 지시서를 넣습니다(같은 물건 지시서가 있으면 새로 만들지 않고 목표만 올립니다). "건강 총괄" 탭에서는 정착민별 부상, 질병 진행도와 면역, 만성 질환, 흉터, 잃은 부위를 한 표로 봅니다. 마지막으로 연 탭을 기억합니다.</Yuudong2.Feature.SurgeryManager.Desc>
+  <Yuudong2.Feature.SurgeryManager.Desc>우하단에 "수술 관리" 버튼을 추가합니다. 정착민마다 부위별로 달린 부품·임플란트를 이식 계획(프리셋)과 비교해 색으로 보여 주고, 부족한 수술을 버튼 하나로 예약합니다. 필요한 재료와 최적화 나노봇 진행 상태도 보여 주고, 모자란 재료 칸을 누르면 작업대에 제작 지시서를 넣습니다(같은 물건 지시서가 있으면 새로 만들지 않고 목표만 올립니다). 일반 부품으로 만드는 강화 부품(생체공학 → 고급 생체공학)은 그 일반 부품도 재료 칸에 세고 같이 지시서를 넣습니다. "건강 총괄" 탭에서는 정착민별 부상, 질병 진행도와 면역, 만성 질환, 흉터, 잃은 부위를 한 표로 봅니다. 마지막으로 연 탭을 기억합니다.</Yuudong2.Feature.SurgeryManager.Desc>
   <Yuudong2.Feature.MiningExpedition>왕복선 채굴 원정</Yuudong2.Feature.MiningExpedition>
   <Yuudong2.Feature.MiningExpedition.Desc>캐러밴을 고르지 않은 채 월드맵에서 장거리 광물 탐색기가 찾은 광물 덩어리나 궤도 탐색기가 찾은 자원 소행성을 우클릭하면, 연료로 나는 플레이어 왕복선(오디세이 여객 왕복선 등)에 정착민 1명을 태워 채굴 원정을 보냅니다. 갈 때는 바닐라 발사처럼 왕복선 탱크 연료를 쓰고, 모자란 만큼과 돌아올 때 쓸 화학연료는 창고에서 알아서 꺼내 싣습니다. 맵을 만들지 않고 정착민이 한동안 캔 뒤(바닐라 채굴 속도에 운반·휴식 몫 50% 추가) 출발한 자리로 돌아오며, 왕복선 적재량에서 정착민 1명 무게를 뺀 만큼(광맥이 그보다 작으면 광맥 전부) 광석을 싣고 옵니다. 남은 광맥은 다시 보낼 수 있고, 다 캐면 그 자리가 사라집니다. 광맥 크기는 바닐라가 맵을 만들 때와 같습니다. 채굴과 왕복선 조종을 할 수 있는 정착민만 보낼 수 있고, 그 자리의 위협은 만나지 않습니다.</Yuudong2.Feature.MiningExpedition.Desc>
   <Yuudong2.MiningExpedition.MenuTitle>채굴 원정: {0}</Yuudong2.MiningExpedition.MenuTitle>
@@ -721,6 +721,8 @@
   <Yuudong2.Feature.NoEmpBrainShock.Desc>뇌 이식물이 EMP에 맞아도 뇌충격이나 방향감각 상실(Disorientation)이 생기지 않습니다.</Yuudong2.Feature.NoEmpBrainShock.Desc>
   <Yuudong2.Feature.LandOverWallAttachments>벽등 위 착륙</Yuudong2.Feature.LandOverWallAttachments>
   <Yuudong2.Feature.LandOverWallAttachments.Desc>벽등처럼 벽에 붙은 건물이 있는 칸에도 왕복선이 착륙할 수 있고, 착륙 신호기의 착륙장도 막히지 않습니다.</Yuudong2.Feature.LandOverWallAttachments.Desc>
+  <Yuudong2.Feature.GravshipLandAdjacent>중력선 지면 옆 착륙</Yuudong2.Feature.GravshipLandAdjacent>
+  <Yuudong2.Feature.GravshipLandAdjacent.Desc>우주에서 중력선이 단단한 지면(소행성, 다른 하부구조)과 상하좌우로 맞닿기만 해도 착륙할 수 있습니다. 바닐라는 배 바닥이 지면 위에 한 칸 이상 겹쳐야 합니다.</Yuudong2.Feature.GravshipLandAdjacent.Desc>
   <Yuudong2.Feature.StackLimit>겹치기 배수</Yuudong2.Feature.StackLimit>
   <Yuudong2.Feature.StackLimit.Desc>한 칸에 겹칠 수 있는 아이템 개수에 배수를 곱합니다. 원래 2개 이상 겹치는 아이템만 바뀝니다. 배수는 세부 설정에서 바꾸며 바로 적용됩니다.</Yuudong2.Feature.StackLimit.Desc>
   <Yuudong2.StackLimit.Multiplier>겹치기 배수: x{0}</Yuudong2.StackLimit.Multiplier>
