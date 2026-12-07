@@ -556,17 +556,24 @@ namespace Yuudong2Mod
                 return;
             }
 
-            unloadRetry = true;
+            inventory.innerContainer.Remove(thing);
             try
             {
-                inventory.innerContainer.Remove(thing);
-                result = inventory.FirstUnloadableThing;
+                unloadRetry = true;
+                try
+                {
+                    result = inventory.FirstUnloadableThing;
+                }
+                finally
+                {
+                    unloadRetry = false;
+                }
+
                 SkipSidearm(inventory, ref result);
             }
             finally
             {
                 inventory.innerContainer.TryAdd(thing, false);
-                unloadRetry = false;
             }
         }
     }

@@ -44,12 +44,17 @@ namespace Yuudong2Mod
 
         // 입력 중인 글자. 프레임마다 값에서 다시 만들면 지우고 새로 칠 수 없어 따로 들고 있는다.
         private static string scaleBuffer;
+        private static int lastScalePercent = int.MinValue;
         private static string capBuffer;
 
         // forceCustom: 모드 설정 창에서 바꿀 때. 사용자 지정 난이도가 아니면 바꾼 배율이 저장되지 않으므로 사용자 지정으로 바꾼다.
         public static void DrawThreatScale(Listing_Standard listing, ref float value, bool forceCustom)
         {
             int percent = (int)GenMath.RoundTo(value * 100f, 1f);
+            if (percent != lastScalePercent)
+            {
+                scaleBuffer = null;
+            }
             listing.Label("Difficulty_ThreatScale_Label".Translate() + ": " + value.ToStringByStyle(ToStringStyle.PercentZero, ToStringNumberSense.Absolute), -1f, "Difficulty_ThreatScale_Info".Translate());
             int before = percent;
             listing.IntEntry(ref percent, ref scaleBuffer, 10);
@@ -61,6 +66,7 @@ namespace Yuudong2Mod
                     Find.Storyteller.difficultyDef = DefDatabase<DifficultyDef>.AllDefsListForReading.FirstOrDefault(d => d.isCustom) ?? Find.Storyteller.difficultyDef;
                 }
             }
+            lastScalePercent = (int)GenMath.RoundTo(value * 100f, 1f);
         }
 
         public static void DrawSettings(Rect rect, Yuudong2Settings s)

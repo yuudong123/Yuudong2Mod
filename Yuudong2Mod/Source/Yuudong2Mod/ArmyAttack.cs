@@ -267,6 +267,11 @@ namespace Yuudong2Mod
 
         public static WorldObject_ArmyBattle StartBattle(WorldObject_WarArmy army, PlanetTile tile)
         {
+            if (army == null)
+            {
+                return null;
+            }
+
             if (army.battle != null && !army.battle.Destroyed)
             {
                 return army.battle;

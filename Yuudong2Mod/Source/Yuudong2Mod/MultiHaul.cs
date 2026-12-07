@@ -330,7 +330,17 @@ namespace Yuudong2Mod
         {
             AddFinishAction(delegate
             {
-                if (pawn.inventory == null || job.targetQueueA == null)
+                if (pawn.inventory == null)
+                {
+                    return;
+                }
+                Thing current = job.GetTarget(ItemInd).Thing;
+                if (current != null && pawn.inventory.innerContainer.Contains(current))
+                {
+                    pawn.inventory.UnloadEverything = true;
+                    return;
+                }
+                if (job.targetQueueA == null)
                 {
                     return;
                 }

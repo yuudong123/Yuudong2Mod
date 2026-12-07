@@ -90,6 +90,11 @@ namespace Yuudong2Mod.SurgeryManager
 
         public override void ExposeData()
         {
+            if (Scribe.mode == LoadSaveMode.Saving)
+            {
+                assignments?.RemoveAll(kv => kv.Key == null || kv.Key.Destroyed);
+            }
+
             Scribe_Collections.Look(ref presets, "presets", LookMode.Deep);
             Scribe_Collections.Look(ref assignments, "assignments", LookMode.Reference, LookMode.Value, ref tmpPawns, ref tmpIds);
             Scribe_Values.Look(ref nextId, "nextId", 1);

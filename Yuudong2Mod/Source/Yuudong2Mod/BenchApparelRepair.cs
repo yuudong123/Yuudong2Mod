@@ -1139,6 +1139,11 @@ namespace Yuudong2Mod
             {
                 pawn.pather.StopDead();
                 sinceOverrideCheck = 0;
+                if (Comp == null || Comp.State == ApparelRepairState.Idle)
+                {
+                    EndJobWith(JobCondition.Incompletable);
+                    return;
+                }
                 if (Comp.State == ApparelRepairState.Done)
                 {
                     ReadyForNextToil();
@@ -1155,6 +1160,11 @@ namespace Yuudong2Mod
             repair.tickIntervalAction = delta =>
             {
                 CompApparelRepair comp = Comp;
+                if (comp == null || comp.State == ApparelRepairState.Idle)
+                {
+                    EndJobWith(JobCondition.Incompletable);
+                    return;
+                }
                 // 전력·연료가 끊기거나 고장 나면 기다리지 않고 그만둔다. 고쳐지면 다시 와서 이어 한다.
                 if (comp.State == ApparelRepairState.Working && !comp.Usable)
                 {
@@ -1199,6 +1209,11 @@ namespace Yuudong2Mod
             };
             dress.tickIntervalAction = delta =>
             {
+                if (Comp == null || Comp.State != ApparelRepairState.Done)
+                {
+                    EndJobWith(JobCondition.Incompletable);
+                    return;
+                }
                 pawn.rotationTracker.FaceTarget(job.GetTarget(BenchInd));
                 phaseTicksLeft -= delta;
                 if (phaseTicksLeft <= 0)
