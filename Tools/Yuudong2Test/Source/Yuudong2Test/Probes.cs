@@ -60,6 +60,7 @@ namespace Yuudong2Test
             ("uranium stock", UraniumStockProbe),
             ("mining expedition", MiningExpeditionProbe),
             ("gravship land adjacent", GravshipLandAdjacentProbe),
+            ("space quests", SpaceQuestsProbe),
             ("close threat first", CloseThreatFirstProbe),
             ("weapon auto equip", WeaponAutoEquip),
             ("trader request cooldown", TraderRequestCooldownProbe),
@@ -3300,6 +3301,71 @@ namespace Yuudong2Test
             {
                 sb.AppendLine("skipped part chain: no advanced bionic spine mod");
             }
+            sb.AppendLine(bad == 0 ? "PASS" : $"FAIL: {bad}");
+        }
+
+        // 우주 퀘스트: 우주 정착지에서 수락, 보상 드롭 포드, 걸어오던 사람은 수송 포드로.
+        private static void SpaceQuestsProbe(StringBuilder sb)
+        {
+            int bad = 0;
+            void Check(bool ok, string text)
+            {
+                bad += ok ? 0 : 1;
+                sb.AppendLine($"{(ok ? "ok  " : "FAIL")} {text}");
+            }
+            Check(Yuudong2Mod.Yuudong2Mod.AppliedFeatures.Contains(Features.SpaceQuests), "feature applied");
+            Map map = Find.Maps.FirstOrDefault(m => m.IsPlayerHome && SpaceQuestUtility.InSpace(m));
+            sb.AppendLine("home maps: " + string.Join(", ", Find.Maps.Where(m => m.IsPlayerHome).Select(m => $"{m} {m.Tile.LayerDef?.defName}")));
+            if (map == null)
+            {
+                sb.AppendLine("skipped: no space home");
+                sb.AppendLine(bad == 0 ? "PASS" : $"FAIL: {bad}");
+                return;
+            }
+
+            // 지금 떠 있는 퀘스트들.
+            foreach (Quest q in Find.QuestManager.QuestsListForReading.Where(q => q.State == QuestState.NotYetAccepted))
+            {
+                AcceptanceReport report = QuestUtility.CanAcceptQuest(q);
+                bool layerOk = q.PartsListForReading.OfType<QuestPart_RequirementsToAcceptPlanetLayer>().All(p => p.CanAccept().Accepted);
+                Check(layerOk, $"offered '{q.name}' ({q.root?.defName}, inSpace={q.root?.everAcceptableInSpace}): accept={report.Accepted} {report.Reason}");
+            }
+
+            QuestScriptDef root = DefDatabase<QuestScriptDef>.AllDefsListForReading.FirstOrDefault(d => d.IsRootRandomSelected && !d.everAcceptableInSpace && !d.autoAccept && d.layerWhitelist.NullOrEmpty());
+            Check(root != null, $"test quest script: {root?.defName}");
+            if (root == null)
+            {
+                sb.AppendLine($"FAIL: {bad}");
+                return;
+            }
+            Check(root.IsParentSuitableForQuest(map.Parent), $"{root.defName} counts the space home as a suitable map");
+            Check(root.TryFindNewSuitableMapParentForRetarget() != null, "retarget finds a map");
+
+            Quest quest = Quest.MakeRaw();
+            quest.root = root;
+            quest.name = "Yuudong2 space quest test";
+            RimWorld.QuestGen.QuestGen_Misc.AcceptanceRequirementNotSpace(quest);
+            quest.AddPart(new QuestPart_RequirementsToAcceptPlanetLayer { canBeSpace = false, mapParent = map.Parent });
+            Check(QuestUtility.CanAcceptQuest(quest).Accepted, $"not-in-space quest can be accepted in space: {QuestUtility.CanAcceptQuest(quest).Reason}");
+
+            // 보상: 원래 맵이 없는(지상에서 받고 떠난) 드롭 포드도 우주 정착지로 온다.
+            QuestPart_DropPods drop = new QuestPart_DropPods { inSignal = "Yuudong2Test.Drop", sendStandardLetter = false };
+            drop.thingDefs.Add(new ThingDefCountClass(ThingDefOf.Silver, 77));
+            quest.AddPart(drop);
+            int podsBefore = map.listerThings.ThingsInGroup(ThingRequestGroup.ActiveTransporter).Count + map.listerThings.AllThings.Count(t => t is Skyfaller);
+            drop.Notify_QuestSignalReceived(new Signal("Yuudong2Test.Drop"));
+            int podsAfter = map.listerThings.ThingsInGroup(ThingRequestGroup.ActiveTransporter).Count + map.listerThings.AllThings.Count(t => t is Skyfaller);
+            Check(drop.mapParent == map.Parent && podsAfter > podsBefore, $"reward pod with no map left goes to {drop.mapParent?.Label}: pods {podsBefore} -> {podsAfter}");
+
+            // 도착: 걸어오는 피난민도 수송 포드로.
+            Faction faction = Find.FactionManager.AllFactionsVisible.FirstOrDefault(f => !f.IsPlayer && f.def.humanlikeFaction && !f.HostileTo(Faction.OfPlayer));
+            Pawn pawn = PawnGenerator.GeneratePawn(new PawnGenerationRequest(PawnKindDefOf.Villager, faction, forceGenerateNewPawn: true));
+            QuestPart_PawnsArrive arrive = new QuestPart_PawnsArrive { inSignal = "Yuudong2Test.Arrive", arrivalMode = PawnsArrivalModeDefOf.EdgeWalkIn, sendStandardLetter = false };
+            arrive.pawns.Add(pawn);
+            quest.AddPart(arrive);
+            arrive.Notify_QuestSignalReceived(new Signal("Yuudong2Test.Arrive"));
+            Check(arrive.arrivalMode != null && !arrive.arrivalMode.walkIn, $"walking arrival switched to {arrive.arrivalMode?.defName}");
+            Check(!pawn.Spawned && pawn.SpawnedOrAnyParentSpawned && pawn.MapHeld == map, $"pawn comes in a pod: spawned={pawn.Spawned}, holder={pawn.ParentHolder?.GetType().Name}, map={pawn.MapHeld}");
             sb.AppendLine(bad == 0 ? "PASS" : $"FAIL: {bad}");
         }
 
