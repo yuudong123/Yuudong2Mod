@@ -1934,10 +1934,13 @@ namespace Yuudong2Test
             }
 
             // 보호막 밖에서 안으로 들어오는 탄 하나를 보호막에 직접 대어 본다.
-            bool Shoot(ThingDef bulletDef, out Thing shield, out CompProjectileInterceptor comp)
+            bool Shoot(ThingDef bulletDef, out Thing shield, out CompProjectileInterceptor comp, bool factionless = false)
             {
                 shield = GenSpawn.Spawn(ThingMaker.MakeThing(broadshield), spot, map);
-                shield.SetFaction(enemy);
+                if (!factionless)
+                {
+                    shield.SetFaction(enemy);
+                }
                 comp = shield.TryGetComp<CompProjectileInterceptor>();
                 Traverse.Create(comp).Field("startedChargingTick").SetValue(-999999);
                 IntVec3 from = spot + new IntVec3((int)radius + 2, 0, 0);
@@ -1966,6 +1969,34 @@ namespace Yuudong2Test
             {
                 pulseShield.Destroy();
             }
+
+            // 저각 보호막 팩이 펼친 보호막은 세력이 없다. 원 안에 누가 있는지에 따라 깬다.
+            string Factionless(Pawn inside)
+            {
+                if (inside != null)
+                {
+                    GenSpawn.Spawn(inside, spot + IntVec3.North, map);
+                }
+                bool blocked = Shoot(PulseMinigunShieldBreakUtility.Bullet, out Thing shield, out CompProjectileInterceptor comp, factionless: true);
+                string result = $"blocked {blocked}, active {comp.Active}";
+                if (!shield.Destroyed)
+                {
+                    shield.Destroy();
+                }
+                if (inside != null && !inside.Destroyed)
+                {
+                    inside.Destroy();
+                }
+                return result;
+            }
+            Pawn ally = PawnGenerator.GeneratePawn(new PawnGenerationRequest(PawnKindDefOf.Colonist, Faction.OfPlayer, forceGenerateNewPawn: true));
+            string withAlly = Factionless(ally);
+            Check(withAlly == "blocked True, active True", $"own pulse round through a pack shield with a colonist inside: stopped as vanilla, shield stays up ({withAlly})");
+            string empty = Factionless(null);
+            Check(empty == "blocked True, active True", $"own pulse round through an empty pack shield: shield stays up ({empty})");
+            Pawn foe = PawnGenerator.GeneratePawn(new PawnGenerationRequest(PawnKindDefOf.Villager, enemy, forceGenerateNewPawn: true));
+            string withFoe = Factionless(foe);
+            Check(withFoe == "blocked True, active False", $"pulse round into a pack shield an enemy hides behind: disarmed ({withFoe})");
             sb.AppendLine(bad == 0 ? "PASS" : $"FAIL: {bad}");
         }
 

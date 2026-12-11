@@ -608,7 +608,7 @@
   <Yuudong2.Feature.RatkinShieldAnyWeapon>Ratkin 방패와 아무 무기나 함께 들기</Yuudong2.Feature.RatkinShieldAnyWeapon>
   <Yuudong2.Feature.RatkinShieldAnyWeapon.Desc>NewRatkinPlus의 방패는 정해진 잡는 방식의 무기 말고는 함께 들 수 없게 막습니다. 이 제한을 없애 어떤 무기든 방패와 함께 들 수 있게 합니다.</Yuudong2.Feature.RatkinShieldAnyWeapon.Desc>
   <Yuudong2.Feature.PulseMinigunShieldBreak>파동 미니건 저각 보호막 무력화</Yuudong2.Feature.PulseMinigunShieldBreak>
-  <Yuudong2.Feature.PulseMinigunShieldBreak.Desc>파동 미니건 탄이 저각 보호막에 막히면 EMP 수류탄에 맞은 것처럼 보호막이 바로 꺼집니다(휴대용 저각 보호막 10초, 메카노이드 클러스터의 저각 보호막 생성기 18초). 고각 보호막, 메카노이드 개인 보호막, 중력부양선 보호막은 그대로입니다. 파동 미니건은 랫킨 종족 모드가 있을 때만 있습니다.</Yuudong2.Feature.PulseMinigunShieldBreak.Desc>
+  <Yuudong2.Feature.PulseMinigunShieldBreak.Desc>파동 미니건 탄이 저각 보호막에 막히면 EMP 수류탄에 맞은 것처럼 보호막이 바로 꺼집니다(휴대용 저각 보호막 10초, 메카노이드 클러스터의 저각 보호막 생성기 18초). 쏜 쪽을 지키는 보호막은 꺼지지 않습니다. 저각 보호막 팩의 보호막은 세력이 없어 밖에서 쏜 아군 탄도 막는데, 원 안에 쏜 쪽의 적만 있을 때만 꺼집니다. 고각 보호막, 메카노이드 개인 보호막, 중력부양선 보호막은 그대로입니다. 파동 미니건은 랫킨 종족 모드가 있을 때만 있습니다.</Yuudong2.Feature.PulseMinigunShieldBreak.Desc>
   <Yuudong2.Feature.RatkinShieldLowShield>랫킨 에너지 방패 저각 보호막</Yuudong2.Feature.RatkinShieldLowShield>
   <Yuudong2.Feature.RatkinShieldLowShield.Desc>랫킨 에너지 방패의 "에너지 부스트" 능력(사이링크와 초집중을 써서 방패 에너지를 잠깐 늘림)을 바꿉니다. 방패를 든 정착민이면 누구나 자기를 따라다니는 저각 보호막을 펼칩니다. 저각 보호막 팩과 같은 보호막이라 탄이 나갈 수는 있어도 들어올 수는 없고 30초 뒤 소진되며, 땅에 놓이지 않고 정착민을 따라 움직입니다. 정착민이 쓰러지거나 맵을 떠나면 사라집니다. 사이링크와 초집중이 필요 없고, 쿨타임은 12시간입니다. 이미 들고 있는 방패도 세이브를 불러오면 바뀝니다. 랫킨 종족 모드와 왕족 DLC가 있어야 합니다.</Yuudong2.Feature.RatkinShieldLowShield.Desc>
   <Yuudong2.RatkinLowShield.Label>저각 보호막 전개</Yuudong2.RatkinLowShield.Label>
