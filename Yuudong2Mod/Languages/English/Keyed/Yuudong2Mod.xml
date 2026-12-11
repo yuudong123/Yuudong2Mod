@@ -628,6 +628,18 @@ On automatic, the melee weapon is drawn when an enemy is adjacent and the ranged
   <Yuudong2.Feature.MultiCopy.Desc>Selecting several buildable buildings, blueprints or frames adds a 'Copy all' button. It places build blueprints with the same stuff and style in the same layout, and R/Q rotates the group. Like vanilla building, it can be placed repeatedly until cancelled.</Yuudong2.Feature.MultiCopy.Desc>
   <Yuudong2.Feature.RebuildBills>Keep bills on rebuilt workbenches</Yuudong2.Feature.RebuildBills>
   <Yuudong2.Feature.RebuildBills.Desc>When a destroyed workbench leaves an auto-rebuild blueprint, its bills are remembered and restored once it is built again. Vanilla only carries over storage settings and drops the bills.</Yuudong2.Feature.RebuildBills.Desc>
+  <Yuudong2.Feature.WorkbenchLink>Linked workbenches</Yuudong2.Feature.WorkbenchLink>
+  <Yuudong2.Feature.WorkbenchLink.Desc>Select two or more workbenches of the same kind and press "Link workbenches". Adding, deleting, reordering or changing a bill on one does the same on the others, and several colonists can work the same bill at different benches at once. "Do X times" counts across the group, and "Do until you have X" also counts what the other benches are making, so the group does not overshoot. Identical bills merge into one when linking instead of doubling, a bench joining a group keeps its own bills, links survive gravship flights, and a destroyed bench rejoins its group when rebuilt. Unlinking leaves every bench with its bills. (WorkbenchConnect)</Yuudong2.Feature.WorkbenchLink.Desc>
+  <Yuudong2.WorkbenchLink.Link>Link workbenches</Yuudong2.WorkbenchLink.Link>
+  <Yuudong2.WorkbenchLink.LinkDesc>Link the selected workbenches of the same kind so they share their bills. Identical bills are merged; the rest are added to every bench.</Yuudong2.WorkbenchLink.LinkDesc>
+  <Yuudong2.WorkbenchLink.Unlink>Unlink workbench</Yuudong2.WorkbenchLink.Unlink>
+  <Yuudong2.WorkbenchLink.UnlinkDesc>Remove this workbench from its group. It keeps its bills as ordinary bills.</Yuudong2.WorkbenchLink.UnlinkDesc>
+  <Yuudong2.WorkbenchLink.SelectLinked>Select linked</Yuudong2.WorkbenchLink.SelectLinked>
+  <Yuudong2.WorkbenchLink.SelectLinkedDesc>Select every workbench in this group.</Yuudong2.WorkbenchLink.SelectLinkedDesc>
+  <Yuudong2.WorkbenchLink.SelectTwo>Select at least two workbenches of the same kind.</Yuudong2.WorkbenchLink.SelectTwo>
+  <Yuudong2.WorkbenchLink.AlreadyLinked>These workbenches are already linked.</Yuudong2.WorkbenchLink.AlreadyLinked>
+  <Yuudong2.WorkbenchLink.Linked>Linked {0} workbenches.</Yuudong2.WorkbenchLink.Linked>
+  <Yuudong2.WorkbenchLink.InProgress>Already being made at a linked workbench</Yuudong2.WorkbenchLink.InProgress>
   <Yuudong2.Feature.InstalledPartsCount>Count equipped and installed items on all colonists</Yuudong2.Feature.InstalledPartsCount>
   <Yuudong2.Feature.InstalledPartsCount.Desc>Bills that make body parts such as bionic arms or artificial hearts also get "Count equipped". When it is on, the same parts installed in colonists are counted too. Weapons, apparel and body parts are always counted on every colonist, including those on other maps, in caravans or on the gravship.</Yuudong2.Feature.InstalledPartsCount.Desc>
   <Yuudong2.Feature.WorkRouteOrder>Shorter cleaning, harvesting and painting routes</Yuudong2.Feature.WorkRouteOrder>

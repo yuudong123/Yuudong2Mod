@@ -69,6 +69,7 @@ namespace Yuudong2Test
             ("insult raid", InsultRaid),
             ("shuttle traders", ShuttleTradersProbe),
             ("space support", SpaceSupportProbe),
+            ("workbench link", WorkbenchLinkProbe),
             // 맵을 바꾸므로 항상 마지막에 둔다.
             ("gravship replace stuff", GravshipReplace),
         };
@@ -3401,6 +3402,277 @@ namespace Yuudong2Test
         }
 
         // 중력선 착륙: 우주 맵에서 지면과 맞닿기만 해도 연결된 것으로 본다.
+        // 작업대 연결: 조각 작업대 셋을 잠깐 지어 묶고, 합치기·추가·삭제·순서·설정·반복 횟수·목표 개수·저장·재건·중력선 이동을 본다. 끝나면 지운다.
+        private static void WorkbenchLinkProbe(StringBuilder sb)
+        {
+            int bad = 0;
+            void Check(bool ok, string text)
+            {
+                bad += ok ? 0 : 1;
+                sb.AppendLine($"{(ok ? "ok  " : "FAIL")} {text}");
+            }
+
+            if (!Yuudong2Mod.Yuudong2Mod.AppliedFeatures.Contains(Features.WorkbenchLink) || WorkbenchLinkStorage.Current == null)
+            {
+                sb.AppendLine("skipped: feature not applied");
+                return;
+            }
+
+            WorkbenchLinkStorage storage = WorkbenchLinkStorage.Current;
+            Map map = Find.Maps.FirstOrDefault(m => GravshipUtility.GetPlayerGravEngine_NewTemp(m) != null) ?? Find.AnyPlayerHomeMap;
+            Building_GravEngine engine = GravshipUtility.GetPlayerGravEngine_NewTemp(map);
+            ThingDef benchDef = DefDatabase<ThingDef>.GetNamed("TableSculpting");
+            Pawn colonist = map.mapPawns.FreeColonistsSpawned.FirstOrDefault();
+            HashSet<IntVec3> substructure = engine == null ? null : new HashSet<IntVec3>(engine.ValidSubstructure);
+
+            // 배 위(가능하면) 빈 자리 셋. 서로 한 칸 띄운다.
+            List<CellRect> spots = new List<CellRect>();
+            foreach (IntVec3 cell in map.AllCells.OrderBy(x => substructure != null && substructure.Contains(x) ? 0 : 1).ThenBy(x => x.x).ThenBy(x => x.z))
+            {
+                CellRect rect = GenAdj.OccupiedRect(cell, Rot4.North, benchDef.size);
+                if (spots.Count >= 4 || !rect.InBounds(map) || spots.Any(r => r.ExpandedBy(1).Overlaps(rect)))
+                {
+                    continue;
+                }
+
+                if (rect.Cells.All(x => x.Standable(map) && x.GetThingList(map).Count == 0 && x.GetTerrain(map) != TerrainDefOf.Space && (substructure == null || substructure.Contains(x))))
+                {
+                    spots.Add(rect);
+                }
+            }
+
+            if (spots.Count < 4 || colonist == null)
+            {
+                sb.AppendLine($"skipped: free spots {spots.Count}, colonist {colonist}");
+                return;
+            }
+
+            List<Thing> spawnedThings = new List<Thing>();
+            Building_WorkTable Spawn(CellRect rect)
+            {
+                Thing bench = ThingMaker.MakeThing(benchDef, ThingDefOf.WoodLog);
+                bench.SetFaction(Faction.OfPlayer);
+                GenSpawn.Spawn(bench, rect.CenterCell, map, Rot4.North);
+                spawnedThings.Add(bench);
+                return (Building_WorkTable)bench;
+            }
+
+            List<RecipeDef> recipes = benchDef.AllRecipes.Where(r => r.AvailableNow && r.unfinishedThingDef != null).ToList();
+            Bill_Production Add(Building_WorkTable bench, RecipeDef recipe, BillRepeatModeDef mode, int count)
+            {
+                Bill_Production bill = (Bill_Production)recipe.MakeNewBill();
+                bill.repeatMode = mode;
+                if (mode == BillRepeatModeDefOf.RepeatCount)
+                {
+                    bill.repeatCount = count;
+                }
+                else
+                {
+                    bill.targetCount = count;
+                }
+
+                bench.billStack.AddBill(bill);
+                return bill;
+            }
+
+            string Names(Building_WorkTable bench) => string.Join(",", bench.billStack.Bills.Select(b => b.recipe.defName.Replace("MakeSculpture", "") + (b is Bill_Production p ? (p.repeatMode == BillRepeatModeDefOf.RepeatCount ? "x" + p.repeatCount : "→" + p.targetCount) : "")));
+            bool SameOrder(params Building_WorkTable[] benches) => benches.All(b => b.billStack.Bills.Select(x => x.recipe).SequenceEqual(benches[0].billStack.Bills.Select(x => x.recipe)) && b.billStack.Bills.OfType<Bill_Production>().Select(x => x.repeatCount).SequenceEqual(benches[0].billStack.Bills.OfType<Bill_Production>().Select(x => x.repeatCount)));
+            Check(recipes.Count >= 3, $"sculpting recipes with unfinished things: {string.Join(", ", recipes.Select(r => r.defName))}");
+            int errorsBefore = TestRunner.TickErrors.Count, warningsBefore = TestRunner.TickWarnings.Count;
+            Building_WorkTable a = Spawn(spots[0]), b = Spawn(spots[1]), c = Spawn(spots[2]);
+            try
+            {
+                RecipeDef r0 = recipes[0], r1 = recipes[1], r2 = recipes[2];
+
+                // 1. 둘을 묶는다: A [r0 x5, r1 →10], B [r0 x3, r2 x1] → r0은 한 줄(남은 횟수는 큰 쪽 5), 줄은 셋.
+                Add(a, r0, BillRepeatModeDefOf.RepeatCount, 5);
+                Add(a, r1, BillRepeatModeDefOf.TargetCount, 10);
+                Add(b, r0, BillRepeatModeDefOf.RepeatCount, 3);
+                Add(b, r2, BillRepeatModeDefOf.RepeatCount, 1);
+                // 실제 버튼으로 묶는다: 둘을 선택하고 A의 "작업대 연결" 버튼을 누른다.
+                Find.Selector.ClearSelection();
+                Find.Selector.Select(a, playSound: false);
+                Command_Action linkButton = a.GetGizmos().OfType<Command_Action>().FirstOrDefault(g => g.defaultLabel == "Yuudong2.WorkbenchLink.Link".Translate());
+                Check(linkButton != null && linkButton.Disabled, $"link button on one selected bench: found {linkButton != null}, disabled {linkButton?.Disabled} ({linkButton?.disabledReason})");
+                Find.Selector.Select(b, playSound: false);
+                linkButton = a.GetGizmos().OfType<Command_Action>().FirstOrDefault(g => g.defaultLabel == "Yuudong2.WorkbenchLink.Link".Translate());
+                Check(linkButton != null && !linkButton.Disabled, "link button is enabled with two selected");
+                linkButton?.action();
+                Find.Selector.ClearSelection();
+                WorkbenchLinkGroup group = storage.GroupOf(a);
+                sb.AppendLine($"    A: {Names(a)} | B: {Names(b)}");
+                Check(group != null && group.members.Count == 2 && group.rows.Count == 3, $"link merges the same bill: rows {group?.rows.Count} (want 3)");
+                Check(a.billStack.Count == 3 && b.billStack.Count == 3 && SameOrder(a, b), "both benches hold the same 3 bills in the same order");
+                Check(((Bill_Production)a.billStack.Bills.First(x => x.recipe == r0)).repeatCount == 5, "merged repeat count takes the larger one (5)");
+
+                // 2. 지시서가 있는 작업대가 무리에 들어온다: C [r0 x2, r2 →4] → r0은 무리 것(5)을 따르고, r2 →4는 다른 설정이라 새 줄.
+                Add(c, r0, BillRepeatModeDefOf.RepeatCount, 2);
+                Add(c, r2, BillRepeatModeDefOf.TargetCount, 4);
+                storage.Link(new[] { a, c });
+                sb.AppendLine($"    A: {Names(a)} | C: {Names(c)}");
+                Check(storage.GroupOf(c) == group && group.rows.Count == 4, $"joining bench keeps its own bills: rows {group.rows.Count} (want 4)");
+                Check(a.billStack.Count == 4 && b.billStack.Count == 4 && c.billStack.Count == 4 && SameOrder(a, b, c), "all three hold 4 bills in the same order");
+                Check(((Bill_Production)c.billStack.Bills.First(x => x.recipe == r0)).repeatCount == 5, "joining bench takes the group's count for the merged bill");
+
+                // 3. 추가·삭제.
+                Bill_Production added = Add(b, r1, BillRepeatModeDefOf.RepeatCount, 7);
+                Check(a.billStack.Count == 5 && c.billStack.Count == 5 && SameOrder(a, b, c), "a bill added on B appears on A and C");
+                b.billStack.Delete(added);
+                Check(a.billStack.Count == 4 && c.billStack.Count == 4 && SameOrder(a, b, c), "deleting it on B deletes it everywhere");
+
+                // 4. 설정: A에서 목표 개수를 바꾸면 퍼진다(첫 비교는 기준만 잡는다).
+                storage.SyncSettings(group);
+                Bill_Production aTarget = (Bill_Production)a.billStack.Bills.First(x => x.recipe == r1);
+                aTarget.targetCount = 23;
+                aTarget.ingredientSearchRadius = 42f;
+                storage.SyncSettings(group);
+                Bill_Production cTarget = (Bill_Production)c.billStack.Bills.First(x => x.recipe == r1);
+                Check(cTarget.targetCount == 23 && cTarget.ingredientSearchRadius == 42f, $"settings spread: C target {cTarget.targetCount}, radius {cTarget.ingredientSearchRadius}");
+
+                // 5. 순서: Reorder와, 목록을 직접 고친 순서 바꾸기.
+                b.billStack.Reorder(b.billStack.Bills[0], 1);
+                Check(SameOrder(a, b, c), $"Reorder on B spreads: A {Names(a)}");
+                Bill moved = c.billStack.Bills[3];
+                c.billStack.Bills.RemoveAt(3);
+                c.billStack.Bills.Insert(0, moved);
+                storage.Sync(group);
+                Check(SameOrder(a, b, c) && a.billStack.Bills[0].recipe == moved.recipe, $"direct list reorder on C is kept and spread: A {Names(a)}");
+
+                // 6. "X번 반복": 한 사본이 끝나면 모든 사본이 준다. 다른 작업대에서 만드는 중이면 남은 횟수만큼만 시작한다.
+                Bill_ProductionWithUft aRepeat = (Bill_ProductionWithUft)a.billStack.Bills.First(x => x.recipe == r0);
+                aRepeat.Notify_IterationCompleted(colonist, new List<Thing>());
+                Check(b.billStack.Bills.OfType<Bill_Production>().First(x => x.recipe == r0).repeatCount == 4 && c.billStack.Bills.OfType<Bill_Production>().First(x => x.recipe == r0).repeatCount == 4 && aRepeat.repeatCount == 4,
+                    "a finished repetition lowers the count on every copy (5 → 4)");
+                UnfinishedThing uft = (UnfinishedThing)ThingMaker.MakeThing(r0.unfinishedThingDef, ThingDefOf.WoodLog);
+                aRepeat.SetBoundUft(uft);
+                Bill_ProductionWithUft bRepeat = (Bill_ProductionWithUft)b.billStack.Bills.First(x => x.recipe == r0);
+                storage.SyncSettings(group);
+                foreach (Bill_Production copy in group.rows.First(r => r.copies.ContainsKey(a) && r.copies[a] == aRepeat).copies.Values)
+                {
+                    copy.repeatCount = 1;
+                }
+
+                storage.Restamp(group.rows.First(r => r.copies.ContainsKey(a) && r.copies[a] == aRepeat));
+                bool blocked = !bRepeat.PawnAllowedToStartAnew(colonist);
+                foreach (Bill_Production copy in group.rows.First(r => r.copies.ContainsKey(a) && r.copies[a] == aRepeat).copies.Values)
+                {
+                    copy.repeatCount = 2;
+                }
+
+                bool allowed = bRepeat.PawnAllowedToStartAnew(colonist);
+                Check(blocked && allowed, $"in-progress copy elsewhere: 1 left → B may not start ({blocked}), 2 left → B may start ({allowed})");
+
+                // 7. "X개가 될 때까지": 다른 작업대에서 만드는 양까지 센다.
+                Bill_ProductionWithUft aUntil = (Bill_ProductionWithUft)a.billStack.Bills.First(x => x.recipe == r1);
+                Bill_ProductionWithUft bUntil = (Bill_ProductionWithUft)b.billStack.Bills.First(x => x.recipe == r1);
+                aUntil.SetBoundUft((UnfinishedThing)ThingMaker.MakeThing(r1.unfinishedThingDef, ThingDefOf.WoodLog));
+                int have = r1.WorkerCounter.CountProducts(bUntil);
+                foreach (Bill_Production copy in group.rows.First(r => r.copies.ContainsKey(a) && r.copies[a] == aUntil).copies.Values)
+                {
+                    copy.targetCount = have + 1;
+                }
+
+                bool untilBlocked = !bUntil.PawnAllowedToStartAnew(colonist);
+                foreach (Bill_Production copy in group.rows.First(r => r.copies.ContainsKey(a) && r.copies[a] == aUntil).copies.Values)
+                {
+                    copy.targetCount = have + 2;
+                }
+
+                bool untilAllowed = bUntil.PawnAllowedToStartAnew(colonist);
+                Check(untilBlocked && untilAllowed, $"do until X counts what others make: have {have}, target {have + 1} → blocked ({untilBlocked}), target {have + 2} → allowed ({untilAllowed})");
+                aRepeat.ClearBoundUft();
+                aUntil.ClearBoundUft();
+
+                // 8. 저장: 무리와 사본 참조가 저장 문서에 들어간다.
+                string saved = Scribe.saver.DebugOutputFor(storage);
+                int billRefs = saved.Split(new[] { "Bill_" }, StringSplitOptions.None).Length - 1;
+                Check(saved.Contains(a.GetUniqueLoadID()) && billRefs >= 12, $"save output has members and {billRefs} bill references (want 12)");
+
+                // 9. 중력선 이동(같은 자리에 다시 내림): 이륙 중에 연결이 풀리지 않는다.
+                if (engine != null && new[] { a, b, c }.All(x => x.OccupiedRect().Cells.All(substructure.Contains)))
+                {
+                    foreach (Pawn pawn in map.mapPawns.AllPawnsSpawned.ToList())
+                    {
+                        if (pawn.carryTracker?.CarriedThing != null)
+                        {
+                            pawn.carryTracker.TryDropCarriedThing(pawn.Position, ThingPlaceMode.Near, out Thing _);
+                        }
+                    }
+
+                    map.regionAndRoomUpdater.TryRebuildDirtyRegionsAndRooms();
+                    engine.ForceSubstructureDirty();
+                    _ = engine.ValidSubstructure;
+                    Gravship gravship = GravshipUtility.GenerateGravship(engine);
+                    bool inFlight = storage.GroupOf(a) == group && group.members.Count == 3 && !a.Spawned && WorkbenchLinkUtilityProxy.InTransit(a);
+                    storage.Sync(group);
+                    map.powerNetManager.UpdatePowerNetsAndConnections_First();
+                    GravshipPlacementUtility.PlaceGravshipInMap(gravship, gravship.originalPosition, map, out List<Thing> placed);
+                    AccessTools.Method(typeof(GravshipPlacementUtility), "PostSwapMap").Invoke(null, new object[] { gravship, placed });
+                    Current.Game.Gravship = null;
+                    storage.Sync(group);
+                    Check(inFlight, "during flight the benches are off the map and still linked");
+                    Check(a.Spawned && storage.GroupOf(a) == group && group.members.Count == 3 && a.billStack.Count == 4 && SameOrder(a, b, c), $"after landing still linked: members {group.members.Count}, A {Names(a)}");
+                }
+                else
+                {
+                    sb.AppendLine("skipped gravship flight: benches not on the substructure");
+                }
+
+                // 10. 부서진 작업대를 다시 지으면 무리로 돌아간다. 옮기기·해체(KillFinalize 아님)는 그냥 떠난다.
+                IntVec3 cCell = c.Position;
+                c.Destroy(DestroyMode.KillFinalize);
+                Check(storage.GroupOf(c) == null && group.members.Count == 2, "destroyed bench leaves the group");
+                foreach (Thing blueprint in cCell.GetThingList(map).Where(t => t is Blueprint).ToList())
+                {
+                    blueprint.Destroy();
+                }
+
+                Frame frame = (Frame)ThingMaker.MakeThing(benchDef.frameDef, ThingDefOf.WoodLog);
+                frame.SetFaction(Faction.OfPlayer);
+                GenSpawn.Spawn(frame, cCell, map, Rot4.North);
+                frame.CompleteConstruction(colonist);
+                Building_WorkTable rebuilt = cCell.GetThingList(map).OfType<Building_WorkTable>().FirstOrDefault(x => x.def == benchDef);
+                if (rebuilt != null)
+                {
+                    spawnedThings.Add(rebuilt);
+                }
+
+                Check(rebuilt != null && storage.GroupOf(rebuilt) == group && rebuilt.billStack.Count == 4 && SameOrder(a, b, rebuilt), $"rebuilt bench rejoins the group: {(rebuilt == null ? "none" : Names(rebuilt))}");
+                b.DeSpawn(DestroyMode.Vanish);
+                Check(storage.GroupOf(b) == null && b.billStack.Count == 4, "a bench taken off the map (minify) leaves with its bills");
+                spawnedThings.Remove(b);
+                b.Destroy();
+
+                // 11. 해제: 남은 둘 중 하나를 빼면 무리가 사라지고 지시서는 남는다.
+                storage.Leave(group, a);
+                Check(storage.GroupOf(a) == null && storage.GroupOf(rebuilt) == null && !storage.groups.Contains(group) && a.billStack.Count == 4, "unlinking the last pair dissolves the group, bills stay");
+                Check(TestRunner.TickErrors.Count == errorsBefore && TestRunner.TickWarnings.Count == warningsBefore, $"no errors or warnings: {TestRunner.TickErrors.Count - errorsBefore} errors, {TestRunner.TickWarnings.Count - warningsBefore} warnings");
+                foreach (string message in TestRunner.TickErrors.Skip(errorsBefore).Concat(TestRunner.TickWarnings.Skip(warningsBefore)))
+                {
+                    sb.AppendLine("    log: " + message.Split('\n')[0]);
+                }
+            }
+            finally
+            {
+                foreach (Thing thing in spawnedThings)
+                {
+                    if (!thing.Destroyed)
+                    {
+                        thing.Destroy();
+                    }
+                }
+            }
+
+            sb.AppendLine(bad == 0 ? "PASS" : $"FAIL: {bad}");
+        }
+
+        private static class WorkbenchLinkUtilityProxy
+        {
+            private static readonly MethodInfo inTransit = AccessTools.Method(AccessTools.TypeByName("Yuudong2Mod.WorkbenchLinkUtility"), "InTransit");
+
+            public static bool InTransit(Building_WorkTable bench) => (bool)inTransit.Invoke(null, new object[] { bench });
+        }
+
         private static void GravshipLandAdjacentProbe(StringBuilder sb)
         {
             int bad = 0;

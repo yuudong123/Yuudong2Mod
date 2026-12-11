@@ -92,6 +92,7 @@ namespace Yuudong2Mod
         public const string MultiReinstall = "MultiReinstall";
         public const string MultiCopy = "MultiCopy";
         public const string RebuildBills = "RebuildBills";
+        public const string WorkbenchLink = "WorkbenchLink";
         public const string InstalledPartsCount = "InstalledPartsCount";
         public const string WorkRouteOrder = "WorkRouteOrder";
         public const string SurgeryManager = "SurgeryManager";
@@ -124,7 +125,7 @@ namespace Yuudong2Mod
         public static readonly FeatureGroup[] Groups =
         {
             new FeatureGroup("Romance", AlwaysAcceptProposal, NoBreakup, SameBedLovin, NoRandomRelations, RomanceTweaks, ConsensualIncest),
-            new FeatureGroup("Colony", ShelfNoSlowdown, ShelfAcceptAll, NoMapEdgeLimit, CustomMapSize, PowerOnDemand, ReplaceStuff, GloomyWallReplace, RoomFood, MeatOptimization, SinglePlantTexture, RoofedScanning, NoFloorInfestation, EggSacTargeting, BenchApparelRepair, IngredientPlaceFix, LitterDecay, MultiHaul, RealisticRooms, BetterWorkbench, GeneRipper, MultiReinstall, MultiCopy, RebuildBills, InstalledPartsCount, WorkRouteOrder, SurgeryManager, MiningExpedition, GravshipNoRange, GravshipLaunchSiteExpiry, AnchorDeparture, LandOverWallAttachments, GravshipLandAdjacent, StackLimit),
+            new FeatureGroup("Colony", ShelfNoSlowdown, ShelfAcceptAll, NoMapEdgeLimit, CustomMapSize, PowerOnDemand, ReplaceStuff, GloomyWallReplace, RoomFood, MeatOptimization, SinglePlantTexture, RoofedScanning, NoFloorInfestation, EggSacTargeting, BenchApparelRepair, IngredientPlaceFix, LitterDecay, MultiHaul, RealisticRooms, BetterWorkbench, GeneRipper, MultiReinstall, MultiCopy, RebuildBills, WorkbenchLink, InstalledPartsCount, WorkRouteOrder, SurgeryManager, MiningExpedition, GravshipNoRange, GravshipLaunchSiteExpiry, AnchorDeparture, LandOverWallAttachments, GravshipLandAdjacent, StackLimit),
             new FeatureGroup("Interface", MessagePlacement, HealthCardSorting, DamageIndicators, LetterStackCleaner, SmartSpeed, TpsDisplay, SaveHotkey, DragSelect, GeneAssistant, TechprintTradeHighlight, OrderTools, NoBeaconAlert),
             new FeatureGroup("Pawn", HairUnderHats, HiddenBionicEyes, EquipmentDurability, QualityDurability, WeaponPair, CloseThreatFirst, EndlessGrowth, NoGrowthNickname, RpgLevelUp, BirthAgeByLifespan, CalmMoveSpeed, BetterHearing, SleepLimits, ImplantsOnAddedParts, NoEmpBrainShock, PolicyWeapons),
             new FeatureGroup("Ideology", AllSpecialistsCanWork, RolesUntiedToMemes, NoIdeologyLimits, AutoCastSpecialistCommands, FasterBiosculpter),
