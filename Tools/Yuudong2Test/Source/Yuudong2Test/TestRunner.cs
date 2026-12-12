@@ -163,6 +163,9 @@ namespace Yuudong2Test
                     continue;
                 }
                 sb.AppendLine("## " + name);
+                Log.Message("[Yuudong2Test] probe " + name);
+                int before = TestRunner.TickErrors.Count;
+                TestRunner.ticking = true;
                 try
                 {
                     probe(sb);
@@ -171,6 +174,12 @@ namespace Yuudong2Test
                 {
                     sb.AppendLine("PROBE FAILED: " + e);
                 }
+                finally
+                {
+                    TestRunner.ticking = false;
+                }
+                if (TestRunner.TickErrors.Count != before)
+                    Section(sb, "errors during " + name, TestRunner.TickErrors.Skip(before).ToList());
 
                 sb.AppendLine();
             }

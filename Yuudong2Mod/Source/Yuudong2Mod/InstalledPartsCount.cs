@@ -95,6 +95,7 @@ namespace Yuudong2Mod
                 }
             }
 
+            Colonists.Clear();
             return count;
         }
 

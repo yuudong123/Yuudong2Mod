@@ -72,7 +72,7 @@ namespace Yuudong2Mod
             FollowingLowShield shield = (FollowingLowShield)ThingMaker.MakeThing(def);
             shield.SetTarget(pawn);
             GenSpawn.Spawn(shield, pawn.Position, pawn.Map);
-            if (pawn.Faction != null)
+            if (def.CanHaveFaction && pawn.Faction != null)
             {
                 shield.SetFaction(pawn.Faction);
             }

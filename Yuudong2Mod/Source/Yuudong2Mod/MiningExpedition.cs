@@ -38,19 +38,31 @@ namespace Yuudong2Mod
                 return null;
             }
 
+            return CalculateDeposit(target);
+        }
+
+        private static SitePart PreciousPart(Site site) => site.parts?.FirstOrDefault(p =>
+            p.def.defName == "PreciousLump" || p.def.tags?.Contains("PreciousLump") == true);
+
+        internal static Deposit CalculateDeposit(WorldObject target)
+        {
             Rand.PushState(Gen.HashCombineInt(target.ID, 51783));
             try
             {
                 if (target is Site site)
                 {
-                    SitePart part = site.parts?.FirstOrDefault(p => p.def.defName == "PreciousLump" || (p.def.tags != null && p.def.tags.Contains("PreciousLump")));
+                    SitePart part = PreciousPart(site);
                     GenStep_PreciousLump genStep = DefDatabase<GenStepDef>.GetNamedSilentFail("PreciousLump")?.genStep as GenStep_PreciousLump;
                     if (part == null || genStep == null)
                     {
                         return null;
                     }
 
-                    ThingDef mineable = part.parms.preciousLumpResources ?? genStep.mineables?.RandomElementWithFallback();
+                    // 원정을 보낼 때 비어 있던 광석 종류를 채워 둔 현장은 처음처럼 무작위 뽑기를 한 번 써야 뒤의 총량 뽑기가 달라지지 않는다.
+                    ThingDef preset = part.parms.preciousLumpResources;
+                    bool filledByUs = Component?.FilledResource(target) == true;
+                    ThingDef drawn = preset == null || filledByUs ? genStep.mineables?.RandomElementWithFallback() : null;
+                    ThingDef mineable = preset ?? drawn;
                     if (mineable?.building?.mineableThing == null)
                     {
                         return null;
@@ -163,7 +175,7 @@ namespace Yuudong2Mod
             {
                 return "Yuudong2.MiningExpedition.TooFar".Translate(distance, maxDistance);
             }
-            float needFromStock = tankTopUp + returnFuel;
+            int needFromStock = Mathf.CeilToInt(tankTopUp) + Mathf.CeilToInt(returnFuel);
             float stock = AvailableChemfuel(shuttle.Map);
             if (stock < needFromStock)
             {
@@ -197,7 +209,25 @@ namespace Yuudong2Mod
 
         public static Plan MakePlan(Building shuttle, Pawn pawn, WorldObject target, Deposit deposit)
         {
-            ShuttleProblem(shuttle, target, out int distance, out float outboundFuel, out float returnFuel, out float tankTopUp);
+            return MakePlan(shuttle, pawn, target, deposit, new Flight(shuttle, target));
+        }
+
+        private sealed class Flight
+        {
+            public readonly Building shuttle;
+            public readonly string problem;
+            public readonly int distance;
+            public readonly float outboundFuel, returnFuel, tankTopUp;
+
+            public Flight(Building shuttle, WorldObject target)
+            {
+                this.shuttle = shuttle;
+                problem = ShuttleProblem(shuttle, target, out distance, out outboundFuel, out returnFuel, out tankTopUp);
+            }
+        }
+
+        private static Plan MakePlan(Building shuttle, Pawn pawn, WorldObject target, Deposit deposit, Flight flight)
+        {
             ThingDef ore = deposit.mineable.building.mineableThing;
             float perCell = deposit.mineable.building.EffectiveMineableYield * (deposit.mineable.building.mineableYieldWasteable ? pawn.GetStatValue(StatDefOf.MiningYield) : 1f);
             perCell = Mathf.Max(perCell, 1f);
@@ -218,10 +248,10 @@ namespace Yuudong2Mod
                 pawn = pawn,
                 target = target,
                 deposit = deposit,
-                distance = distance,
-                outboundFuel = outboundFuel,
-                returnFuel = returnFuel,
-                tankTopUp = tankTopUp,
+                distance = flight.distance,
+                outboundFuel = flight.outboundFuel,
+                returnFuel = flight.returnFuel,
+                tankTopUp = flight.tankTopUp,
                 cells = cells,
                 units = units,
                 miningTicks = Mathf.CeilToInt(cells * ticksPerCell * WorkOverheadFactor),
@@ -254,14 +284,28 @@ namespace Yuudong2Mod
             }
 
             // 맵마다 왕복선 1대만 보여 준다(보낼 수 있는 것이 있으면 그것, 없으면 첫 번째 것의 이유).
-            List<Building> shuttles = allShuttles.GroupBy(s => s.Map)
-                .Select(g => g.FirstOrDefault(s => ShuttleProblem(s, target, out _, out _, out _, out _) == null) ?? g.First())
-                .ToList();
-
-            foreach (Building shuttle in shuttles)
+            List<Flight> shuttles = new List<Flight>();
+            foreach (var group in allShuttles.GroupBy(s => s.Map))
             {
+                Flight selected = null;
+                foreach (Building candidate in group)
+                {
+                    Flight flight = new Flight(candidate, target);
+                    selected ??= flight;
+                    if (flight.problem == null)
+                    {
+                        selected = flight;
+                        break;
+                    }
+                }
+                shuttles.Add(selected);
+            }
+
+            foreach (Flight flight in shuttles)
+            {
+                Building shuttle = flight.shuttle;
                 string shuttleName = shuttle.LabelShort + (shuttles.Count > 1 ? " (" + shuttle.Map.Parent.LabelCap + ")" : "");
-                string problem = ShuttleProblem(shuttle, target, out _, out _, out _, out _);
+                string problem = flight.problem;
                 if (problem != null)
                 {
                     options.Add(new FloatMenuOption("Yuudong2.MiningExpedition.OptionDisabled".Translate(shuttleName, problem), null));
@@ -277,7 +321,7 @@ namespace Yuudong2Mod
                         continue;
                     }
                     any = true;
-                    Plan plan = MakePlan(shuttle, pawn, target, deposit);
+                    Plan plan = MakePlan(shuttle, pawn, target, deposit, flight);
                     string label = "Yuudong2.MiningExpedition.Option".Translate(pawn.LabelShort + (shuttles.Count > 1 ? ", " + shuttleName : "")) + " — "
                         + "Yuudong2.MiningExpedition.OptionDetail".Translate(ore, plan.units, (plan.miningTicks + plan.travelTicks * 2).ToStringTicksToPeriod(), pawn.skills?.GetSkill(SkillDefOf.Mining)?.Level ?? 0);
                     options.Add(new FloatMenuOption(label, () => Confirm(plan)));
@@ -323,7 +367,18 @@ namespace Yuudong2Mod
             Building shuttle = plan.shuttle;
             Pawn pawn = plan.pawn;
             Map map = shuttle.Map;
-            if (map == null || !pawn.Spawned || pawn.Map != map || ShuttleProblem(shuttle, plan.target, out _, out _, out _, out _) is string problem && problem != null)
+            Deposit current = DepositAt(plan.target);
+            if (map == null || !pawn.Spawned || pawn.Map != map || !CanGo(pawn, out _) || current == null
+                || current.mineable != plan.deposit.mineable || RemainingCells(plan.target, current) < plan.cells)
+            {
+                Messages.Message("Yuudong2.MiningExpedition.Failed".Translate(), MessageTypeDefOf.RejectInput, historical: false);
+                return false;
+            }
+            Flight flight = new Flight(shuttle, plan.target);
+            Plan updated = MakePlan(shuttle, pawn, plan.target, current, flight);
+            if (flight.problem != null || updated.units != plan.units || updated.cells != plan.cells
+                || Mathf.CeilToInt(updated.tankTopUp) != Mathf.CeilToInt(plan.tankTopUp)
+                || Mathf.CeilToInt(updated.returnFuel) != Mathf.CeilToInt(plan.returnFuel))
             {
                 Messages.Message("Yuudong2.MiningExpedition.Failed".Translate(), MessageTypeDefOf.RejectInput, historical: false);
                 return false;
@@ -345,27 +400,48 @@ namespace Yuudong2Mod
                 }
                 refuelable.Refuel(added);
             }
+            bool FailLaunch(string reason = null)
+            {
+                transporter.innerContainer.TryDropAll(shuttle.Position, map, ThingPlaceMode.Near);
+                transporter.groupID = -1;
+                string message = "Yuudong2.MiningExpedition.Failed".Translate();
+                Messages.Message(reason.NullOrEmpty() ? message : message + ": " + reason, shuttle, MessageTypeDefOf.RejectInput, historical: false);
+                return false;
+            }
+            bool loaded = true;
             foreach (Thing fuel in TakeChemfuel(map, carried))
             {
-                transporter.innerContainer.TryAdd(fuel);
+                if (!transporter.innerContainer.TryAdd(fuel))
+                {
+                    GenPlace.TryPlaceThing(fuel, shuttle.Position, map, ThingPlaceMode.Near);
+                    loaded = false;
+                }
+            }
+            if (!loaded)
+            {
+                return FailLaunch();
             }
 
             pawn.jobs?.StopAll();
-            pawn.carryTracker?.TryDropCarriedThing(pawn.Position, ThingPlaceMode.Near, out _);
+            if (pawn.carryTracker?.CarriedThing != null &&
+                !pawn.carryTracker.TryDropCarriedThing(pawn.Position, ThingPlaceMode.Near, out _))
+                return FailLaunch();
+            IntVec3 originalPosition = pawn.Position;
             pawn.DeSpawnOrDeselect();
-            transporter.innerContainer.TryAdd(pawn);
+            if (!transporter.innerContainer.TryAdd(pawn))
+            {
+                GenSpawn.Spawn(pawn, originalPosition, map);
+                return FailLaunch();
+            }
             transporter.groupID = Find.UniqueIDsManager.GetNextTransporterGroupID();
 
             AcceptanceReport canLaunch = launchable.CanLaunch();
             if (!canLaunch.Accepted)
             {
-                transporter.innerContainer.TryDropAll(shuttle.Position, map, ThingPlaceMode.Near);
-                transporter.groupID = -1;
-                Messages.Message("Yuudong2.MiningExpedition.Failed".Translate() + ": " + canLaunch.Reason, shuttle, MessageTypeDefOf.RejectInput, historical: false);
-                return false;
+                return FailLaunch(canLaunch.Reason);
             }
 
-            Component.Take(plan.target, plan.deposit, plan.cells);
+            plan = updated;
             TransportersArrivalAction_MiningExpedition action = new TransportersArrivalAction_MiningExpedition
             {
                 home = map.Parent,
@@ -379,6 +455,22 @@ namespace Yuudong2Mod
                 pawnLabel = pawn.LabelShort,
             };
             launchable.TryLaunch(plan.target.Tile, action);
+            // TryLaunch는 실패해도 반환값이 없다. 실제 이륙한 뒤에만 광맥을 차감한다.
+            if (shuttle.Spawned)
+            {
+                return FailLaunch();
+            }
+            if (plan.target is Site site)
+            {
+                // 지정 자원이 없던 부지도 수동 진입 시 원정과 같은 광물을 생성한다.
+                var part = PreciousPart(site);
+                if (part != null && part.parms.preciousLumpResources == null)
+                {
+                    part.parms.preciousLumpResources = plan.deposit.mineable;
+                    Component.MarkFilledResource(plan.target);
+                }
+            }
+            Component.Take(plan.target, plan.deposit, plan.cells);
             Messages.Message("Yuudong2.MiningExpedition.Sent".Translate(pawn.LabelShort, plan.target.LabelCap, plan.deposit.mineable.building.mineableThing.label, plan.units), new GlobalTargetInfo(plan.target), MessageTypeDefOf.TaskCompletion, historical: false);
             return true;
         }
@@ -399,9 +491,18 @@ namespace Yuudong2Mod
     {
         private Dictionary<int, int> mined = new Dictionary<int, int>();
 
+        // 원정이 광석 종류를 채워 넣은 현장. 총량 계산이 처음과 같은 무작위 순서를 쓰게 한다.
+        private HashSet<int> filledResource = new HashSet<int>();
+
+        internal bool FilledResource(WorldObject target) => target != null && filledResource.Contains(target.ID);
+
+        internal void MarkFilledResource(WorldObject target) => filledResource.Add(target.ID);
+
         public GameComponent_MiningExpedition(Game game)
         {
         }
+
+        internal bool HasMined(WorldObject target) => target != null && mined.ContainsKey(target.ID);
 
         public int Remaining(WorldObject target, MiningExpeditionUtility.Deposit deposit)
         {
@@ -417,10 +518,76 @@ namespace Yuudong2Mod
 
         public override void ExposeData()
         {
-            Scribe_Collections.Look(ref mined, "mined", LookMode.Value, LookMode.Value);
-            if (Scribe.mode == LoadSaveMode.PostLoadInit && mined == null)
+            if (Scribe.mode == LoadSaveMode.Saving && mined.Count > 0)
             {
-                mined = new Dictionary<int, int>();
+                HashSet<int> present = new HashSet<int>(Find.WorldObjects.AllWorldObjects.Select(o => o.ID));
+                mined.RemoveAll(pair => !present.Contains(pair.Key));
+                filledResource.RemoveWhere(id => !present.Contains(id));
+            }
+            Scribe_Collections.Look(ref mined, "mined", LookMode.Value, LookMode.Value);
+            Scribe_Collections.Look(ref filledResource, "filledResource", LookMode.Value);
+            if (Scribe.mode == LoadSaveMode.PostLoadInit)
+            {
+                mined ??= new Dictionary<int, int>();
+                filledResource ??= new HashSet<int>();
+            }
+        }
+    }
+
+    // 별도로 원정을 보낸 뒤 직접 방문할 때는 해당 생성 단계가 새로 만든 광맥만 잔량에 맞춘다.
+    // 이미 있던 자연 광맥은 건드리지 않는다.
+    [HarmonyPatchCategory(Features.MiningExpedition)]
+    [HarmonyPatch]
+    internal static class MiningExpedition_GeneratedOre_Patch
+    {
+        private static IEnumerable<System.Reflection.MethodBase> TargetMethods()
+        {
+            yield return AccessTools.DeclaredMethod(typeof(GenStep_PreciousLump), nameof(GenStep_PreciousLump.Generate));
+            if (ModsConfig.OdysseyActive)
+            {
+                yield return AccessTools.DeclaredMethod(typeof(GenStep_Asteroid), "SpawnOres");
+            }
+        }
+
+        private sealed class OreState
+        {
+            public ThingDef ore;
+            public HashSet<Thing> existing;
+            public int remaining;
+        }
+
+        private static void Prefix(Map map, out OreState __state)
+        {
+            __state = null;
+            var component = MiningExpeditionUtility.Component;
+            if (component?.HasMined(map.Parent) != true)
+            {
+                return;
+            }
+            var deposit = MiningExpeditionUtility.CalculateDeposit(map.Parent);
+            if (deposit == null)
+            {
+                return;
+            }
+            __state = new OreState
+            {
+                ore = deposit.mineable,
+                existing = new HashSet<Thing>(map.listerThings.ThingsOfDef(deposit.mineable)),
+                remaining = component.Remaining(map.Parent, deposit)
+            };
+        }
+
+        private static void Postfix(Map map, OreState __state)
+        {
+            if (__state == null)
+            {
+                return;
+            }
+            var excess = map.listerThings.ThingsOfDef(__state.ore)
+                .Where(t => !__state.existing.Contains(t)).Skip(__state.remaining).ToList();
+            foreach (Thing rock in excess)
+            {
+                rock.Destroy(DestroyMode.Vanish);
             }
         }
     }
@@ -478,8 +645,6 @@ namespace Yuudong2Mod
     // 돌아온 원정 왕복선은 바닐라처럼 지정한 자리에 내린다. 바닐라 플레이어 왕복선은 정착민만 내리고 짐은 남겨 두므로, 광석까지 모두 내리게 바꾼다.
     public class TransportersArrivalAction_MiningExpeditionReturn : TransportersArrivalAction_LandInSpecificCell
     {
-        private static readonly AccessTools.FieldRef<TransportShip, List<ShipJob>> ShipJobs = AccessTools.FieldRefAccess<TransportShip, List<ShipJob>>("shipJobs");
-
         public TransportersArrivalAction_MiningExpeditionReturn()
         {
         }
@@ -497,7 +662,7 @@ namespace Yuudong2Mod
             {
                 return;
             }
-            foreach (ShipJob job in ShipJobs(ship).Append(ship.curJob))
+            foreach (ShipJob job in TransportShipAccess.Jobs(ship).Append(ship.curJob))
             {
                 if (job is ShipJob_Unload unload)
                 {

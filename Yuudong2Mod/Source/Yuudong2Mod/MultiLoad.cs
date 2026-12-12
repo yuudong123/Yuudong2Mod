@@ -5,7 +5,7 @@ using RimWorld;
 using UnityEngine;
 using Verse;
 using Verse.AI;
-using Verse.Sound;
+using System.Runtime.CompilerServices;
 
 namespace Yuudong2Mod
 {
@@ -15,11 +15,14 @@ namespace Yuudong2Mod
     {
         public const float SearchRadius = 20f;
 
-        private static readonly List<LoadBatch> batches = new List<LoadBatch>();
+        private sealed class LoadRegistry
+        {
+            public readonly List<LoadBatch> batches = new();
+            public readonly Dictionary<TransferableOneWay, int> claims = new();
+        }
 
-        private static readonly Dictionary<TransferableOneWay, int> tmpClaims = new Dictionary<TransferableOneWay, int>();
-
-        private static Game batchesGame;
+        private static readonly ConditionalWeakTable<Game, LoadRegistry> registries = new();
+        private static LoadRegistry Registry => registries.GetOrCreateValue(Current.Game);
 
         public static bool Active => Yuudong2Mod.AppliedFeatures.Contains(Features.MultiHaul);
 
@@ -72,11 +75,7 @@ namespace Yuudong2Mod
 
         public static void Register(LoadBatch batch)
         {
-            if (batchesGame != Current.Game)
-            {
-                batchesGame = Current.Game;
-                batches.Clear();
-            }
+            List<LoadBatch> batches = Registry.batches;
             if (!batches.Contains(batch))
             {
                 batches.Add(batch);
@@ -85,11 +84,19 @@ namespace Yuudong2Mod
 
         public static void Unregister(LoadBatch batch)
         {
-            batches.Remove(batch);
+            if (Current.Game is Game game && registries.TryGetValue(game, out LoadRegistry registry))
+            {
+                registry.batches.Remove(batch);
+                if (registry.batches.Count == 0)
+                {
+                    registry.claims.Clear();
+                }
+            }
         }
 
         private static void AddBatchClaims(Pawn except, Thing container, List<TransferableOneWay> left, Dictionary<TransferableOneWay, int> claims)
         {
+            List<LoadBatch> batches = Registry.batches;
             for (int i = batches.Count - 1; i >= 0; i--)
             {
                 LoadBatch batch = batches[i];
@@ -107,7 +114,15 @@ namespace Yuudong2Mod
         // 다른 정착민이 이 대상에 싣는 중이거나 실으려고 잡아 둔 수량. 바닐라가 세는 손에 든 몫과 우리가 소지품에 담는 몫을 합친다.
         public static Dictionary<TransferableOneWay, int> ClaimsByOthers(Pawn pawn, Thing container, List<TransferableOneWay> left)
         {
+            Dictionary<TransferableOneWay, int> tmpClaims = Registry.claims;
             tmpClaims.Clear();
+            AddBatchClaims(pawn, container, left, tmpClaims);
+            AddHandClaims(pawn, container, left, tmpClaims);
+            return tmpClaims;
+        }
+
+        private static void AddHandClaims(Pawn pawn, Thing container, List<TransferableOneWay> left, Dictionary<TransferableOneWay, int> tmpClaims)
+        {
             IReadOnlyList<Pawn> pawns = container.Map.mapPawns.AllPawnsSpawned;
             for (int i = 0; i < pawns.Count; i++)
             {
@@ -120,14 +135,12 @@ namespace Yuudong2Mod
                     : driver is JobDriver_HaulToPortal toPortal ? toPortal.initialCount : 0;
                 Add(tmpClaims, Matching(driver.job.GetTarget(TargetIndex.A).Thing, left), inHand);
             }
-            AddBatchClaims(pawn, container, left, tmpClaims);
-            return tmpClaims;
         }
 
         // 바닐라가 고른 물건이 다른 정착민의 소지품 몫으로 이미 채워질 예정이면 수량을 줄이거나 다른 물건으로 바꾼다.
         public static void Adjust(Pawn pawn, Thing container, ref ThingCount result)
         {
-            if (batches.Count == 0 || container == null || result.Thing == null || result.Thing is Pawn)
+            if (Registry.batches.Count == 0 || container == null || result.Thing == null || result.Thing is Pawn)
             {
                 return;
             }
@@ -150,20 +163,21 @@ namespace Yuudong2Mod
             {
                 return;
             }
+            Dictionary<TransferableOneWay, int> tmpClaims = Registry.claims;
             tmpClaims.Clear();
             AddBatchClaims(pawn, container, left, tmpClaims);
             if (!tmpClaims.ContainsKey(transferable))
             {
                 return;
             }
-            Dictionary<TransferableOneWay, int> claims = ClaimsByOthers(pawn, container, left);
-            claims.TryGetValue(transferable, out int claimed);
+            AddHandClaims(pawn, container, left, tmpClaims);
+            tmpClaims.TryGetValue(transferable, out int claimed);
             int remaining = transferable.CountToTransfer - claimed;
             if (remaining >= result.Count)
             {
                 return;
             }
-            result = remaining > 0 ? new ThingCount(thing, remaining) : Alternative(pawn, left, claims);
+            result = remaining > 0 ? new ThingCount(thing, remaining) : Alternative(pawn, left, tmpClaims);
         }
 
         private static ThingCount Alternative(Pawn pawn, List<TransferableOneWay> left, Dictionary<TransferableOneWay, int> claims)
@@ -212,17 +226,7 @@ namespace Yuudong2Mod
 
         private const string DepositToilName = "DepositHauledThingInContainer";
 
-        private const float MinFreeMass = 0.05f;
-
-        private List<Thing> extras = new List<Thing>();
-
-        private List<int> extraCounts = new List<int>();
-
-        private List<Thing> taken = new List<Thing>();
-
-        private Thing current;
-
-        private int currentCount;
+        private readonly BatchPickup pickup = new();
 
         private int deposited;
 
@@ -236,44 +240,29 @@ namespace Yuudong2Mod
 
         public bool Running => driver != null && driver.pawn?.jobs?.curDriver == driver;
 
-        public int TakenCount => taken.Count;
+        public int TakenCount => pickup.taken.Count;
 
         public void ExposeData()
         {
-            Scribe_Collections.Look(ref extras, "extras", LookMode.Reference);
-            Scribe_Collections.Look(ref extraCounts, "extraCounts", LookMode.Value);
-            Scribe_Collections.Look(ref taken, "taken", LookMode.Reference);
-            Scribe_References.Look(ref current, "current");
-            Scribe_Values.Look(ref currentCount, "currentCount");
+            pickup.ExposeData(loadingContainer: true);
             Scribe_Values.Look(ref deposited, "deposited");
-            if (Scribe.mode == LoadSaveMode.PostLoadInit)
-            {
-                extras = extras ?? new List<Thing>();
-                extraCounts = extraCounts ?? new List<int>();
-                taken = taken ?? new List<Thing>();
-                if (extraCounts.Count != extras.Count)
-                {
-                    extras.Clear();
-                    extraCounts.Clear();
-                }
-            }
         }
 
         public void AddClaims(List<TransferableOneWay> left, Dictionary<TransferableOneWay, int> claims)
         {
-            for (int i = 0; i < extras.Count; i++)
+            for (int i = 0; i < pickup.extras.Count; i++)
             {
-                MultiLoadUtility.Add(claims, MultiLoadUtility.Matching(extras[i], left), extraCounts[i]);
+                MultiLoadUtility.Add(claims, MultiLoadUtility.Matching(pickup.extras[i], left), pickup.extraCounts[i]);
             }
-            if (current != null && !taken.Contains(current))
+            if (pickup.current != null && !pickup.taken.Contains(pickup.current))
             {
-                MultiLoadUtility.Add(claims, MultiLoadUtility.Matching(current, left), currentCount);
+                MultiLoadUtility.Add(claims, MultiLoadUtility.Matching(pickup.current, left), pickup.currentCount);
             }
-            for (int i = deposited; i < taken.Count; i++)
+            for (int i = deposited; i < pickup.taken.Count; i++)
             {
-                if (taken[i] != null)
+                if (pickup.taken[i] != null)
                 {
-                    MultiLoadUtility.Add(claims, MultiLoadUtility.Matching(taken[i], left), taken[i].stackCount);
+                    MultiLoadUtility.Add(claims, MultiLoadUtility.Matching(pickup.taken[i], left), pickup.taken[i].stackCount);
                 }
             }
         }
@@ -285,7 +274,7 @@ namespace Yuudong2Mod
             owner.AddFinishAction(delegate
             {
                 MultiLoadUtility.Unregister(this);
-                MultiHaulUtility.FlagLeftovers(owner.pawn, taken);
+                MultiHaulUtility.FlagLeftovers(owner.pawn, pickup.taken);
             });
 
             bool inserted = false;
@@ -303,9 +292,9 @@ namespace Yuudong2Mod
                 if (!inserted && toil.debugName == CarryToilName)
                 {
                     inserted = true;
-                    foreach (Toil pickup in PickupToils())
+                    foreach (Toil step in pickup.Toils(driver, Plan, loadingContainer: true))
                     {
-                        yield return pickup;
+                        yield return step;
                     }
                 }
                 yield return toil;
@@ -322,8 +311,8 @@ namespace Yuudong2Mod
 
         private void Plan()
         {
-            extras.Clear();
-            extraCounts.Clear();
+            pickup.extras.Clear();
+            pickup.extraCounts.Clear();
             Pawn pawn = Pawn;
             Thing container = Container;
             Thing carried = pawn.carryTracker.CarriedThing;
@@ -333,7 +322,7 @@ namespace Yuudong2Mod
             }
             List<TransferableOneWay> left = MultiLoadUtility.LeftToLoad(container);
             float free = MultiHaulUtility.FreeMass(pawn);
-            if (left.NullOrEmpty() || free < MinFreeMass)
+            if (left.NullOrEmpty() || free < MultiHaulUtility.MinFreeMass)
             {
                 return;
             }
@@ -361,7 +350,7 @@ namespace Yuudong2Mod
             }
             IntVec3 from = pawn.Position;
             tmpCandidates.Sort((a, b) => a.Key.Position.DistanceToSquared(from).CompareTo(b.Key.Position.DistanceToSquared(from)));
-            for (int i = 0; i < tmpCandidates.Count && extras.Count < MultiHaulUtility.MaxExtras && free >= MinFreeMass; i++)
+            for (int i = 0; i < tmpCandidates.Count && pickup.extras.Count < MultiHaulUtility.MaxExtras && free >= MultiHaulUtility.MinFreeMass; i++)
             {
                 Thing thing = tmpCandidates[i].Key;
                 TransferableOneWay transferable = tmpCandidates[i].Value;
@@ -371,92 +360,12 @@ namespace Yuudong2Mod
                 {
                     continue;
                 }
-                extras.Add(thing);
-                extraCounts.Add(count);
+                pickup.extras.Add(thing);
+                pickup.extraCounts.Add(count);
                 MultiLoadUtility.Add(claims, transferable, count);
                 free -= count * thing.GetStatValue(StatDefOf.Mass);
             }
             tmpCandidates.Clear();
-        }
-
-        private IEnumerable<Toil> PickupToils()
-        {
-            Toil plan = ToilMaker.MakeToil("PlanLoadExtras");
-            plan.initAction = Plan;
-            plan.defaultCompleteMode = ToilCompleteMode.Instant;
-            yield return plan;
-
-            Toil next = ToilMaker.MakeToil("NextLoadExtra");
-            next.initAction = delegate
-            {
-                current = null;
-                while (extras.Count > 0 && current == null)
-                {
-                    Thing thing = extras[0];
-                    currentCount = extraCounts[0];
-                    extras.RemoveAt(0);
-                    extraCounts.RemoveAt(0);
-                    if (MultiHaulUtility.Usable(thing, Pawn))
-                    {
-                        current = thing;
-                    }
-                }
-            };
-            next.defaultCompleteMode = ToilCompleteMode.Instant;
-            yield return next;
-
-            Toil done = Toils_General.Label();
-            yield return Toils_Jump.JumpIf(done, () => current == null);
-
-            Toil walk = ToilMaker.MakeToil("GotoLoadExtra");
-            walk.initAction = delegate
-            {
-                Pawn.pather.StartPath(current, PathEndMode.ClosestTouch);
-            };
-            walk.tickAction = delegate
-            {
-                if (!MultiHaulUtility.Usable(current, Pawn))
-                {
-                    Pawn.pather.StopDead();
-                    driver.JumpToToil(next);
-                }
-            };
-            walk.defaultCompleteMode = ToilCompleteMode.PatherArrival;
-            yield return walk;
-
-            Toil take = ToilMaker.MakeToil("TakeLoadExtra");
-            take.initAction = Take;
-            take.defaultCompleteMode = ToilCompleteMode.Instant;
-            yield return take;
-
-            yield return Toils_Jump.Jump(next);
-            yield return done;
-        }
-
-        private void Take()
-        {
-            Pawn pawn = Pawn;
-            Thing thing = current;
-            current = null;
-            if (!MultiHaulUtility.Usable(thing, pawn) || !pawn.CanReachImmediate(thing, PathEndMode.ClosestTouch))
-            {
-                return;
-            }
-            int count = Mathf.Min(currentCount, MultiHaulUtility.CountThatFits(thing, MultiHaulUtility.FreeMass(pawn)));
-            if (count <= 0)
-            {
-                return;
-            }
-            Thing split = thing.SplitOff(count);
-            if (pawn.inventory.innerContainer.TryAdd(split, false))
-            {
-                taken.Add(split);
-                thing.def.soundPickup?.PlayOneShot(new TargetInfo(pawn.Position, pawn.Map));
-            }
-            else if (!split.Spawned && !split.Destroyed)
-            {
-                GenPlace.TryPlaceThing(split, pawn.Position, pawn.Map, ThingPlaceMode.Near);
-            }
         }
 
         // 실은 물건이 대상 안의 같은 물건 묶음에 합쳐지면 그 물건은 없어지고, 바닐라는 손에 든 물건(A)이 없어졌다고 일을 끝낸다.
@@ -469,9 +378,9 @@ namespace Yuudong2Mod
             {
                 return;
             }
-            for (int i = deposited; i < taken.Count; i++)
+            for (int i = deposited; i < pickup.taken.Count; i++)
             {
-                Thing thing = taken[i];
+                Thing thing = pickup.taken[i];
                 if (thing != null && !thing.Destroyed && Pawn.inventory.innerContainer.Contains(thing))
                 {
                     job.SetTarget(TargetIndex.A, thing);
@@ -487,13 +396,13 @@ namespace Yuudong2Mod
             next.initAction = delegate
             {
                 setInHandCount(0);
-                current = null;
-                for (; deposited < taken.Count; deposited++)
+                pickup.current = null;
+                for (; deposited < pickup.taken.Count; deposited++)
                 {
-                    Thing thing = taken[deposited];
+                    Thing thing = pickup.taken[deposited];
                     if (thing != null && Pawn.inventory.innerContainer.Contains(thing) && MultiLoadUtility.Need(Container, thing) > 0)
                     {
-                        current = thing;
+                        pickup.current = thing;
                         return;
                     }
                 }
@@ -502,7 +411,7 @@ namespace Yuudong2Mod
             yield return next;
 
             Toil done = Toils_General.Label();
-            yield return Toils_Jump.JumpIf(done, () => current == null);
+            yield return Toils_Jump.JumpIf(done, () => pickup.current == null);
             yield return Toils_Goto.GotoThing(TargetIndex.B, PathEndMode.Touch);
             yield return Toils_General.Wait(depositTicks, TargetIndex.B).WithProgressBarToilDelay(TargetIndex.B);
 
@@ -519,8 +428,8 @@ namespace Yuudong2Mod
         {
             Pawn pawn = Pawn;
             Thing container = Container;
-            Thing thing = current;
-            current = null;
+            Thing thing = pickup.current;
+            pickup.current = null;
             deposited++;
             ThingOwner owner = container?.TryGetInnerInteractableThingOwner();
             if (thing == null || owner == null || !pawn.inventory.innerContainer.Contains(thing))

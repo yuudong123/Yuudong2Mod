@@ -56,6 +56,7 @@ namespace Yuudong2Mod
 
         private static bool IsInert(Hediff hediff)
         {
+            // 이식물·추가 부위는 맵 밖에서 아무 일도 하지 않는 것으로 본다(생체공학 부품의 EMP 반응·무기 동사 컴프 때문에 바닐라는 재우지 않는다).
             if (hediff is Hediff_Implant || hediff is Hediff_AddedPart)
             {
                 return true;
@@ -249,7 +250,7 @@ namespace Yuudong2Mod
         private static readonly AccessTools.FieldRef<WindManager, float> PlantSwayHead = AccessTools.FieldRefAccess<WindManager, float>("plantSwayHead");
         private static readonly List<Material> PlantMaterials = (List<Material>)AccessTools.Field(typeof(WindManager), "plantMaterials").GetValue(null);
 
-        private static Map lastMap;
+        private static readonly System.WeakReference<Map> lastMap = new System.WeakReference<Map>(null);
         private static float lastHead = float.NaN;
         private static int lastCount = -1;
 
@@ -288,7 +289,7 @@ namespace Yuudong2Mod
             }
 
             float head = PlantSwayHead(__instance.windManager);
-            if (__instance == lastMap && head == lastHead && PlantMaterials.Count == lastCount)
+            if (lastMap.TryGetTarget(out Map previous) && __instance == previous && head == lastHead && PlantMaterials.Count == lastCount)
             {
                 return;
             }
@@ -298,7 +299,7 @@ namespace Yuudong2Mod
                 PlantMaterials[i].SetFloat(ShaderPropertyIDs.SwayHead, head);
             }
 
-            lastMap = __instance;
+            lastMap.SetTarget(__instance);
             lastHead = head;
             lastCount = PlantMaterials.Count;
         }

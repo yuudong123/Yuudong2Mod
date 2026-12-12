@@ -58,10 +58,10 @@ namespace Yuudong2Mod.Rpg
             switch (attribute)
             {
                 case RpgAttribute.STR:
-                    yield return "Yuudong2.Rpg.Special.Melee".Translate() + Now("x" + (1f + 0.003f * value).ToStringPercent());
+                    yield return "Yuudong2.Rpg.Special.Melee".Translate() + Now("x" + RpgEffects.MeleeFactor(value).ToStringPercent());
                     if (!RpgEffects.CarryCapacityHandledElsewhere())
                     {
-                        yield return "Yuudong2.Rpg.Special.Mass".Translate() + Now("x" + (1f + 0.01f * value).ToStringPercent());
+                        yield return "Yuudong2.Rpg.Special.Mass".Translate() + Now("x" + RpgEffects.CarryFactor(value).ToStringPercent());
                     }
 
                     break;
@@ -70,7 +70,7 @@ namespace Yuudong2Mod.Rpg
                     if (comp != null)
                     {
                         string state = value > CompRpgLevel.HealThreshold
-                            ? (string)"Yuudong2.Rpg.Now".Translate((0.01f * (value - 100)).ToString("0.##"))
+                            ? (string)"Yuudong2.Rpg.Now".Translate(RpgEffects.HealAmount(value).ToString("0.##"))
                             : (string)"Yuudong2.Rpg.Special.HealInactive".Translate();
                         heal += "  (" + state + ")";
                     }
@@ -78,7 +78,7 @@ namespace Yuudong2Mod.Rpg
                     yield return heal;
                     break;
                 case RpgAttribute.INT:
-                    yield return "Yuudong2.Rpg.Special.Exp".Translate() + Now("x" + (1f + 0.01f * value).ToStringPercent());
+                    yield return "Yuudong2.Rpg.Special.Exp".Translate() + Now("x" + ((float)RpgEffects.ExperienceFactor(value)).ToStringPercent());
                     break;
             }
         }

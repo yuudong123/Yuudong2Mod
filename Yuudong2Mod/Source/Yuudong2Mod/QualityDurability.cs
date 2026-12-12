@@ -36,7 +36,7 @@ namespace Yuudong2Mod
 
         public static void Rescale(Thing thing, float oldFactor, float newFactor)
         {
-            if (!thing.def.useHitPoints || Mathf.Approximately(oldFactor, newFactor))
+            if (thing is MinifiedThing || !thing.def.useHitPoints || Mathf.Approximately(oldFactor, newFactor))
             {
                 return;
             }

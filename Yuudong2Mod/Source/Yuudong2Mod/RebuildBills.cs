@@ -73,8 +73,14 @@ namespace Yuudong2Mod
     [HarmonyPatch(typeof(ThingUtility), nameof(ThingUtility.CheckAutoRebuildOnDestroyed))]
     internal static class ThingUtility_CheckAutoRebuildOnDestroyed_RebuildBills_Patch
     {
-        private static void Postfix(Thing thing, Map map, Blueprint_Build __result)
+        private static void Postfix(Thing thing, BuildableDef buildingDef, Map map, Blueprint_Build __result)
         {
+            // Frame.Destroy 내부의 Building.Destroy도 같은 함수를 부른다.
+            // 그 첫 호출은 틀 Def를 보고 있으므로 실제 건물 Def로 호출될 때까지 기다린다.
+            if (thing is Frame && buildingDef == thing.def)
+            {
+                return;
+            }
             RebuildBillsComponent component = RebuildBillsComponent.For(map);
             if (component == null)
             {
@@ -105,6 +111,34 @@ namespace Yuudong2Mod
         }
     }
 
+    // 건설 실패 시에는 자동 재건을 거치지 않고 FailConstruction 내부에서 새 청사진을 만든다.
+    [HarmonyPatchCategory(Features.RebuildBills)]
+    [HarmonyPatch(typeof(Frame), nameof(Frame.FailConstruction))]
+    internal static class Frame_FailConstruction_RebuildBills_Patch
+    {
+        private static void Prefix(Frame __instance, out (Map map, List<Bill> bills) __state)
+        {
+            Map map = __instance.Map;
+            __state = (map, __instance is ReplaceFrame ? null : RebuildBillsComponent.For(map)?.Take(__instance));
+        }
+
+        private static void Postfix(Frame __instance, (Map map, List<Bill> bills) __state)
+        {
+            if (__state.bills == null)
+            {
+                return;
+            }
+
+            Thing carrier = __instance.Spawned ? __instance : __instance.Position.GetThingList(__state.map)
+                .OfType<Blueprint_Build>().FirstOrDefault(b => b.def.entityDefToBuild == __instance.def.entityDefToBuild
+                    && b.Position == __instance.Position && b.Rotation == __instance.Rotation);
+            if (carrier != null)
+            {
+                RebuildBillsComponent.For(__state.map).Store(carrier, __state.bills);
+            }
+        }
+    }
+
     [HarmonyPatchCategory(Features.RebuildBills)]
     [HarmonyPatch(typeof(Blueprint_Build), "MakeSolidThing")]
     internal static class Blueprint_Build_MakeSolidThing_RebuildBills_Patch
@@ -112,8 +146,7 @@ namespace Yuudong2Mod
         private static void Postfix(Blueprint_Build __instance, Thing __result)
         {
             RebuildBillsComponent component = RebuildBillsComponent.For(__instance.Map);
-            List<Bill> bills = component?.Take(__instance);
-            if (bills != null && __result != null)
+            if (__result != null && component?.Take(__instance) is List<Bill> bills)
             {
                 component.Store(__result, bills);
             }

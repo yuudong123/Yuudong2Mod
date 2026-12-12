@@ -67,6 +67,31 @@ namespace Yuudong2Mod
 
     public class WorldComponent_GravshipLaunchSites : WorldComponent
     {
+        private Dictionary<int, string> landingNames = new Dictionary<int, string>();
+
+        public void RegisterLanding(Settlement settlement)
+        {
+            landingNames[settlement.ID] = settlement.Name;
+        }
+
+        public bool IsUnchangedLanding(Settlement settlement)
+        {
+            return landingNames.TryGetValue(settlement.ID, out string originalName)
+                && settlement.Name == originalName;
+        }
+
+        public override void ExposeData()
+        {
+            base.ExposeData();
+            if (Scribe.mode == LoadSaveMode.Saving && landingNames.Count > 0)
+            {
+                HashSet<int> present = new HashSet<int>(Find.WorldObjects.Settlements.Where(IsUnchangedLanding).Select(s => s.ID));
+                landingNames.RemoveAll(pair => !present.Contains(pair.Key));
+            }
+            Scribe_Collections.Look(ref landingNames, "yuudong2LandingNames", LookMode.Value, LookMode.Value);
+            landingNames ??= new Dictionary<int, string>();
+        }
+
         public WorldComponent_GravshipLaunchSites(World world) : base(world)
         {
         }
@@ -85,6 +110,27 @@ namespace Yuudong2Mod
         private static void Prefix()
         {
             GravshipLaunchSiteUtility.Sweep();
+        }
+    }
+
+    // 기존 정착지와 구버전 세이브는 이름만으로 생성 경위를 판별할 수 없어 보존한다.
+    [HarmonyPatchCategory(Features.AnchorDeparture)]
+    [HarmonyPatch(typeof(GravshipUtility), nameof(GravshipUtility.ArriveNewMap))]
+    internal static class GravshipUtility_ArriveNewMap_RegisterLanding_Patch
+    {
+        private static void Prefix(Gravship gravship, out PlanetTile __state)
+        {
+            PlanetTile tile = gravship.destinationTile;
+            __state = tile.Valid && Find.WorldObjects.MapParentAt(tile) == null ? tile : PlanetTile.Invalid;
+        }
+
+        private static void Postfix(PlanetTile __state)
+        {
+            if (__state.Valid && Find.WorldObjects.MapParentAt(__state) is Settlement settlement
+                && settlement.Faction == Faction.OfPlayer && settlement.HasMap && !settlement.Name.NullOrEmpty())
+            {
+                Find.World.GetComponent<WorldComponent_GravshipLaunchSites>()?.RegisterLanding(settlement);
+            }
         }
     }
 
@@ -117,26 +163,8 @@ namespace Yuudong2Mod
         // 플레이어가 이름을 바꾼 곳과 처음 정착지처럼 착륙으로 생기지 않은 정착지는 남긴다.
         public static bool KeptSettlement(MapParent parent)
         {
-            return parent is Settlement settlement && !IsLandingSiteName(settlement.Name);
-        }
-
-        public static bool IsLandingSiteName(string name)
-        {
-            if (name.NullOrEmpty())
-            {
-                return false;
-            }
-            const string Marker = "\u0001";
-            string pattern = "GravshipLandingSite".Translate(Marker).ToString();
-            int at = pattern.IndexOf(Marker, System.StringComparison.Ordinal);
-            if (at < 0)
-            {
-                return false;
-            }
-            string prefix = pattern.Substring(0, at);
-            string suffix = pattern.Substring(at + Marker.Length);
-            return name.Length > prefix.Length + suffix.Length
-                && name.StartsWith(prefix, System.StringComparison.OrdinalIgnoreCase) && name.EndsWith(suffix, System.StringComparison.OrdinalIgnoreCase);
+            return parent is Settlement settlement &&
+                Find.World.GetComponent<WorldComponent_GravshipLaunchSites>()?.IsUnchangedLanding(settlement) != true;
         }
 
         // 버릴 맵이면 닻이 없던 것으로 돌리고 그 타일을 돌려준다. 바닐라가 맵을 버린 뒤 그 타일의 발진지 표시를 지운다.

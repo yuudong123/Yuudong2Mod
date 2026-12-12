@@ -12,35 +12,9 @@ namespace Yuudong2Mod
     {
         private static void Postfix(Pawn_GeneTracker __instance)
         {
-            if (Scribe.mode != LoadSaveMode.PostLoadInit || __instance?.GenesListForReading == null)
-            {
-                return;
-            }
-
-            foreach (Gene gene in __instance.GenesListForReading)
-            {
-                if (gene?.overriddenByGene == null || !IsDragonborn(gene.def))
-                {
-                    continue;
-                }
-
-                GeneDef overridingDef = gene.overriddenByGene.def;
-                if (IsWoundHealingGene(overridingDef) && !gene.def.ConflictsWith(overridingDef))
-                {
-                    gene.OverrideBy(null);
-                }
-            }
-        }
-
-        private static bool IsDragonborn(GeneDef def)
-        {
-            return def != null && (def.defName == "Dragonian_Dragonborn" || def.defName == "Dragonian_Dragonborn_Black");
-        }
-
-        private static bool IsWoundHealingGene(GeneDef def)
-        {
-            return def != null
-                && (def.defName == "WoundHealing_Slow" || def.defName == "WoundHealing_Fast" || def.defName == "WoundHealing_SuperFast");
+            // 유전자 제한 해제 기능이 켜져 있으면 그쪽에서 두 경우를 함께 처리한다.
+            if (!Yuudong2Mod.AppliedFeatures.Contains(Features.DragonianGenes))
+                DragonianCompatibilityUtility.RestoreSuppressedGenes(__instance, true);
         }
     }
 }

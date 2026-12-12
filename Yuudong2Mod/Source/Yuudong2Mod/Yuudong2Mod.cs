@@ -12,21 +12,28 @@ namespace Yuudong2Mod
         // 게임 시작 시 실제로 적용한 기능. 설정을 바꿔도 재시작 전까지는 이 목록이 유지된다.
         public static readonly HashSet<string> AppliedFeatures = new HashSet<string>();
 
+        // 실제 적용 상태와 사용자가 요청한 설정은 다르다 (예: Allow Tool이 설치된 경우).
+        internal static readonly HashSet<string> RequestedAtStartup = new HashSet<string>();
+
         static Yuudong2Mod()
         {
             Harmony harmony = new Harmony("yuudong2.yuudong2mod");
             Assembly assembly = typeof(Yuudong2Mod).Assembly;
+            ApplyCategory(assembly, BillToolsUtility.StorageCategory);
+            ApplyCategory(assembly, SaveCompatibility.Category);
             foreach (FeatureGroup group in Features.Groups)
             {
                 foreach (string feature in group.features)
                 {
+                    if (!Features.Enabled(feature)) continue;
+                    RequestedAtStartup.Add(feature);
                     if (feature == Features.OrderTools && ModsConfig.IsActive(OrderTools.OrderToolsUtility.AllowToolPackageId))
                     {
                         Log.Message("Yuudong2.OrderTools.SkippedForAllowTool".Translate());
                         continue;
                     }
 
-                    if (Features.Enabled(feature) && Try(feature, () => harmony.PatchCategory(assembly, feature)))
+                    if (ApplyCategory(assembly, feature))
                     {
                         AppliedFeatures.Add(feature);
                     }
@@ -44,20 +51,24 @@ namespace Yuudong2Mod
             WhenEnabled(Features.NoIdeologyLimits, NoIdeologyLimitsUtility.ApplyDefPatches);
             WhenEnabled(Features.EmpireGoodwillFix, EmpireGoodwillFixUtility.ApplyDefPatches);
             WhenEnabled(Features.MeatOptimization, MeatOptimizationUtility.FinishLoading);
-            WhenEnabled(Features.RpgLevelUp, Rpg.RpgEffects.Apply);
+            // 기능을 꺼도 다시 저장할 때 기존 레벨과 작업대 보관물은 유지한다.
+            LongEventHandler.ExecuteWhenFinished(() => Try(Features.RpgLevelUp, Rpg.RpgEffects.Apply));
             WhenEnabled(Features.RealisticRooms, RealisticRoomsUtility.Apply);
             WhenEnabled(Features.GloomyFurnitureFix, GloomyWorkbenchSync.Apply);
             WhenEnabled(Features.MapWideTradeBeacon, MapWideTradeBeacon.ApplyDefChanges);
             WhenEnabled(Features.EquipmentDurability, EquipmentDurabilityUtility.ApplyDefPatches);
             WhenEnabled(Features.QualityDurability, QualityDurabilityUtility.AddStatPart);
             WhenEnabled(Features.ShuttleTraders, ShuttleTraderUtility.ApplyDefPatches);
-            WhenEnabled(Features.BenchApparelRepair, ApparelRepairUtility.ApplyDefPatches);
+            LongEventHandler.ExecuteWhenFinished(() => Try(Features.BenchApparelRepair, ApparelRepairUtility.ApplyDefPatches));
             WhenEnabled(Features.MultiHaul, MultiLoadUtility.ApplyDriverClasses);
             WhenEnabled(Features.EnemyGravship, EngineGroupUtility.AddStatParts);
             WhenEnabled(Features.GravshipNoRange, GravshipNoRangeUtility.ApplyDefPatches);
             WhenEnabled(Features.StackLimit, StackLimitUtility.Apply);
             WhenEnabled(Features.RatkinShieldLowShield, RatkinShieldLowShieldUtility.ApplyDefPatches);
             WhenEnabled(Features.UraniumStock, UraniumStockUtility.ApplyDefPatches);
+
+            if (AppliedFeatures.Contains(Features.RealRuinsBases))
+                Try(nameof(ImportedPawnHealth), () => ImportedPawnHealth.Register(harmony));
 
             Try(nameof(TraitDegreeFix), () => TraitDegreeFix.Apply(harmony));
 
@@ -77,6 +88,27 @@ namespace Yuudong2Mod
             if (AppliedFeatures.Contains(Features.GeneAssistant))
             {
                 Try(Features.GeneAssistant, () => GeneAssistant.SettingsRef.PatchOtherMods(harmony));
+            }
+        }
+
+        // 같은 메서드를 여러 기능이 패치하므로 실패한 카테고리의 소유자만 되돌린다.
+        private static bool ApplyCategory(Assembly assembly, string category)
+        {
+            var owner = new Harmony("yuudong2.yuudong2mod." + category);
+            try
+            {
+                owner.PatchCategory(assembly, category);
+                return true;
+            }
+            catch (Exception failure)
+            {
+                Log.Error($"[Yuudong2Mod] {category} 패치 실패: {failure}");
+                foreach (var method in new List<MethodBase>(owner.GetPatchedMethods()))
+                {
+                    Try(category + " rollback " + method.Name,
+                        () => owner.Unpatch(method, HarmonyPatchType.All, owner.Id));
+                }
+                return false;
             }
         }
 

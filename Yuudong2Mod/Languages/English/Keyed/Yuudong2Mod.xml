@@ -839,4 +839,5 @@ Chemfuel: {9} for the flight out from the shuttle tank ({10} topped up from stor
   <Yuudong2.BillTools.CopyAll>Copy all {0} bills of this workbench</Yuudong2.BillTools.CopyAll>
   <Yuudong2.BillTools.PasteAll>Paste all copied bills ({0} of {1} can be done here)</Yuudong2.BillTools.PasteAll>
 
+  <Yuudong2.Surgery.Reason.Conflict>Conflicts with another surgery on this part</Yuudong2.Surgery.Reason.Conflict>
 </LanguageData>

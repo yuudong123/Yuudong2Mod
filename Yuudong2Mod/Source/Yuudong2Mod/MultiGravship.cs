@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
+using System.Runtime.CompilerServices;
 using HarmonyLib;
 using RimWorld;
 using Verse;
@@ -186,7 +187,9 @@ namespace Yuudong2Mod
                 {
                     continue;
                 }
-                int score = (engine.pawnsToBoard != null || engine.pawnsToLeave != null ? 2 : 0) + (engine.Faction == Faction.OfPlayer ? 1 : 0);
+                // 빈 탑승 명단은 실제 탑승 중인 엔진보다 우선하면 안 된다.
+                int score = (engine.pawnsToBoard?.Count > 0 || engine.pawnsToLeave?.Count > 0 ? 2 : 0)
+                    + (engine.Faction == Faction.OfPlayer ? 1 : 0);
                 if (score > bestScore)
                 {
                     best = engine;
@@ -272,9 +275,8 @@ namespace Yuudong2Mod
     {
         private static readonly List<Building_GravEngine> tmpPartners = new List<Building_GravEngine>();
 
-        private static readonly Dictionary<Building_GravEngine, List<CompGravshipFacility>> shared = new Dictionary<Building_GravEngine, List<CompGravshipFacility>>();
-
-        private static Game sharedGame;
+        // 게임과 함께 폐기되는 엔진을 캐시가 붙잡지 않는다.
+        private static readonly ConditionalWeakTable<Building_GravEngine, List<CompGravshipFacility>> shared = new();
 
         public static void AddStatParts()
         {
@@ -338,16 +340,7 @@ namespace Yuudong2Mod
             {
                 return own;
             }
-            if (sharedGame != Current.Game)
-            {
-                sharedGame = Current.Game;
-                shared.Clear();
-            }
-            if (!shared.TryGetValue(engine, out List<CompGravshipFacility> all))
-            {
-                all = new List<CompGravshipFacility>();
-                shared[engine] = all;
-            }
+            List<CompGravshipFacility> all = shared.GetOrCreateValue(engine);
             all.Clear();
             all.AddRange(own);
             for (int i = 0; i < tmpPartners.Count; i++)
@@ -361,6 +354,7 @@ namespace Yuudong2Mod
                     }
                 }
             }
+            tmpPartners.Clear();
             return all;
         }
     }
@@ -393,6 +387,7 @@ namespace Yuudong2Mod
             }
             finally
             {
+                partners.Clear();
                 summing = false;
             }
             return sum;

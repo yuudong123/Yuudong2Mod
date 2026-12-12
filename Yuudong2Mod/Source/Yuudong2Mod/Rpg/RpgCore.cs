@@ -44,7 +44,7 @@ namespace Yuudong2Mod.Rpg
         public override void PostSpawnSetup(bool respawningAfterLoad)
         {
             base.PostSpawnSetup(respawningAfterLoad);
-            if (level != -1)
+            if (!RpgEffects.Active || level != -1)
             {
                 return;
             }
@@ -75,6 +75,10 @@ namespace Yuudong2Mod.Rpg
         public override void PostExposeData()
         {
             base.PostExposeData();
+            // 비활성화 중 새로 태어난 폰은 다음 활성화 때 정상 초기화한다.
+            if (!RpgEffects.Active && ((Scribe.mode == LoadSaveMode.LoadingVars &&
+                Scribe.loader.curXmlParent["FP_RSLUM_level"] == null) ||
+                (Scribe.mode == LoadSaveMode.Saving && level == -1))) return;
             Scribe_Values.Look(ref level, "FP_RSLUM_level", 0, true);
             Scribe_Values.Look(ref exp, "FP_RSLUM_exp", 0, true);
             Scribe_Values.Look(ref need_exp, "FP_RSLUM_need_exp", 10000, true);
@@ -133,7 +137,7 @@ namespace Yuudong2Mod.Rpg
         public override void CompTickInterval(int delta)
         {
             base.CompTickInterval(delta);
-            if (!(parent is Pawn pawn) || !pawn.Spawned)
+            if (!RpgEffects.Active || !(parent is Pawn pawn) || !pawn.Spawned)
             {
                 return;
             }
@@ -164,7 +168,7 @@ namespace Yuudong2Mod.Rpg
             pawn.health.hediffSet.GetHediffs(ref injuries, x => x.CanHealNaturally() || x.CanHealFromTending());
             if (injuries.TryRandomElement(out Hediff_Injury injury))
             {
-                injury.Heal(0.01f * (Get(RpgAttribute.CON) - 100));
+                injury.Heal(RpgEffects.HealAmount(Get(RpgAttribute.CON)));
             }
         }
     }
@@ -358,6 +362,7 @@ namespace Yuudong2Mod.Rpg
                     def.comps.Add(new CompProperties(typeof(CompRpgLevel)));
                 }
 
+                if (!Active) continue;
                 if (def.inspectorTabs == null)
                 {
                     def.inspectorTabs = new List<Type>();
@@ -375,6 +380,7 @@ namespace Yuudong2Mod.Rpg
                 }
             }
 
+            if (!Active) return;
             foreach (RpgEffect effect in All)
             {
                 StatDef stat = DefDatabase<StatDef>.GetNamedSilentFail(effect.statDefName);
@@ -384,23 +390,16 @@ namespace Yuudong2Mod.Rpg
                 }
 
                 effect.stat = stat;
-                if (stat.parts == null)
-                {
-                    stat.parts = new List<StatPart>();
-                }
-
-                // 게임은 로딩 때 부품을 우선순위가 높은 것부터 정렬하고 그 순서로 적용한다. 그 뒤에 넣는 이 부품도
-                // 같은 순서를 지켜야, 맨 마지막에 걸리는 상한(수면 한도, 우선순위 -1000)보다 먼저 적용된다.
-                StatPart_Rpg part = new StatPart_Rpg { effect = effect, parentStat = stat };
-                int index = stat.parts.FindIndex(p => p.priority < part.priority);
-                stat.parts.Insert(index < 0 ? stat.parts.Count : index, part);
-                if (stat.immutable)
-                {
-                    stat.immutable = false;
-                    stat.Worker.SetCacheability(false);
-                }
+                StatPartUtility.Add(stat, new StatPart_Rpg { effect = effect },
+                    p => p is StatPart_Rpg existing && existing.effect == effect);
             }
         }
+
+        internal static bool Active => Yuudong2Mod.AppliedFeatures.Contains(Features.RpgLevelUp);
+        internal static float MeleeFactor(int strength) => 1f + 0.003f * strength;
+        internal static float CarryFactor(int strength) => 1f + 0.01f * strength;
+        internal static double ExperienceFactor(int intelligence) => 1.0 + 0.01 * intelligence;
+        internal static float HealAmount(int constitution) => 0.01f * (constitution - 100);
 
         public static bool CarryCapacityHandledElsewhere()
         {
@@ -419,7 +418,7 @@ namespace Yuudong2Mod.Rpg
                 return;
             }
 
-            comp.GainExp((int)(xp * Yuudong2Settings.Current.rpgColonistExpPercent * (1.0 + 0.01 * comp.Get(RpgAttribute.INT))));
+            comp.GainExp((int)(xp * Yuudong2Settings.Current.rpgColonistExpPercent * RpgEffects.ExperienceFactor(comp.Get(RpgAttribute.INT))));
         }
     }
 
@@ -431,7 +430,7 @@ namespace Yuudong2Mod.Rpg
         {
             if (attacker?.GetComp<CompRpgLevel>() is CompRpgLevel comp)
             {
-                __result *= 1f + 0.003f * comp.Get(RpgAttribute.STR);
+                __result *= RpgEffects.MeleeFactor(comp.Get(RpgAttribute.STR));
             }
         }
     }
@@ -447,7 +446,7 @@ namespace Yuudong2Mod.Rpg
             skip = skip ?? RpgEffects.CarryCapacityHandledElsewhere();
             if (!skip.Value && __result > 0f && p?.GetComp<CompRpgLevel>() is CompRpgLevel comp)
             {
-                __result *= 1f + 0.01f * comp.Get(RpgAttribute.STR);
+                __result *= RpgEffects.CarryFactor(comp.Get(RpgAttribute.STR));
             }
         }
     }

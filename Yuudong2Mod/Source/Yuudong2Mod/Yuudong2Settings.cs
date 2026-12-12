@@ -135,12 +135,42 @@ namespace Yuudong2Mod
             new FeatureGroup("Compatibility", EpoeAiCore, DragonianGenes, DragonianHealing, DragonianMix, GloomyFurnitureFix, RatkinDrawScaleFix, RatkinShieldAnyWeapon, PulseMinigunShieldBreak, RatkinShieldLowShield),
         };
 
-        // 세부 설정 창이 있는 기능. 세부 설정은 재시작 없이 바로 적용된다.
-        public static readonly HashSet<string> WithDetails = new HashSet<string>
+        // 등록된 그리기 함수가 있는 기능에만 세부 설정 버튼을 표시한다.
+        internal static readonly Dictionary<string, System.Action<Rect, Yuudong2Settings>> Details = new()
         {
-            HairUnderHats, CustomMapSize, NoIdeologyLimits, RoomFood, MeatOptimization, DamageIndicators, LetterStackCleaner,
-            SmartSpeed, EndlessGrowth, AutoCastSpecialistCommands, RomanceTweaks, RpgLevelUp, GeneAssistant, RealisticRooms, BillTools, GeneRipper, TradeStockBoost, FactionWar, LitterDecay, EnemyGravship, StackLimit, GravshipLaunchSiteExpiry, QualityDurability, UnlimitedThreatScale,
+            [HairUnderHats] = HairUnderHatsSettingsUI.Draw,
+            [CustomMapSize] = CustomMapSizeUtility.DrawSettings,
+            [NoIdeologyLimits] = NoIdeologyLimitsUtility.DrawSettings,
+            [RoomFood] = RoomFoodUtility.DrawSettings,
+            [MeatOptimization] = MeatOptimizationUtility.DrawSettings,
+            [DamageIndicators] = DamageIndicatorsUtility.DrawSettings,
+            [LetterStackCleaner] = LetterStackCleanerUtility.DrawSettings,
+            [SmartSpeed] = SmartSpeedUtility.DrawSettings,
+            [EndlessGrowth] = EndlessGrowthUtility.DrawSettings,
+            [AutoCastSpecialistCommands] = AutoCastUtility.DrawSettings,
+            [RomanceTweaks] = RomanceTweaksUtility.DrawSettings,
+            [RpgLevelUp] = Rpg.RpgSettingsUI.Draw,
+            [GeneAssistant] = (body, _) => global::Yuudong2Mod.GeneAssistant.SettingsRef.DrawSettings(body),
+            [RealisticRooms] = RealisticRoomsUtility.DrawSettings,
+            [GeneRipper] = GeneRipperUtility.DrawSettings,
+            [TradeStockBoost] = TradingStockUtility.DrawSettings,
+            [FactionWar] = FactionWarUtility.DrawSettings,
+            [LitterDecay] = LitterDecayUtility.DrawSettings,
+            [EnemyGravship] = EnemyGravshipUtility.DrawSettings,
+            [StackLimit] = StackLimitUtility.DrawSettings,
+            [GravshipLaunchSiteExpiry] = GravshipLaunchSiteUtility.DrawSettings,
+            [QualityDurability] = QualityDurabilityUtility.DrawSettings,
+            [UnlimitedThreatScale] = UnlimitedThreatScaleUtility.DrawSettings,
+            [BillTools] = DrawBillTools,
         };
+
+        private static void DrawBillTools(Rect body, Yuudong2Settings settings)
+        {
+            var listing = new Listing_Standard();
+            listing.Begin(body);
+            listing.CheckboxLabeled("Yuudong2.BillTools.AutoOpenTab".Translate(), ref BillToolsUtility.AutoOpenTab, "Yuudong2.BillTools.AutoOpenTabDesc".Translate());
+            listing.End();
+        }
 
         public static bool Enabled(string feature)
         {
@@ -442,7 +472,6 @@ namespace Yuudong2Mod
         private const float DetailsButtonWidth = 110f;
 
         private static Vector2 scrollPosition;
-        private HashSet<string> enabledAtStartup;
 
         public Yuudong2ModSettingsMod(ModContentPack content) : base(content)
         {
@@ -473,10 +502,6 @@ namespace Yuudong2Mod
         public override void DoSettingsWindowContents(Rect inRect)
         {
             Yuudong2Settings settings = Yuudong2Settings.Current;
-            if (enabledAtStartup == null)
-            {
-                enabledAtStartup = new HashSet<string>(Yuudong2Mod.AppliedFeatures);
-            }
 
             Listing_Standard header = new Listing_Standard();
             header.Begin(inRect);
@@ -517,7 +542,7 @@ namespace Yuudong2Mod
         private static void DrawFeatureRow(Rect row, Yuudong2Settings settings, string feature)
         {
             Rect checkboxRect = row;
-            if (Features.WithDetails.Contains(feature))
+            if (Features.Details.ContainsKey(feature))
             {
                 checkboxRect.width -= DetailsButtonWidth + 10f;
                 Rect buttonRect = new Rect(row.xMax - DetailsButtonWidth, row.y + 2f, DetailsButtonWidth, row.height - 4f);
@@ -544,7 +569,7 @@ namespace Yuudong2Mod
             {
                 foreach (string feature in group.features)
                 {
-                    if (settings.IsEnabled(feature) != enabledAtStartup.Contains(feature))
+                    if (settings.IsEnabled(feature) != Yuudong2Mod.RequestedAtStartup.Contains(feature))
                     {
                         return true;
                     }
@@ -589,85 +614,9 @@ namespace Yuudong2Mod
             Text.Font = GameFont.Small;
             Rect body = new Rect(inRect.x, inRect.y + 40f, inRect.width, inRect.height - 40f - CloseButSize.y - 10f);
             Yuudong2Settings settings = Yuudong2Settings.Current;
-            switch (feature)
+            if (Features.Details.TryGetValue(feature, out var draw))
             {
-                case Features.HairUnderHats:
-                    HairUnderHatsSettingsUI.Draw(body, settings);
-                    break;
-                case Features.CustomMapSize:
-                    CustomMapSizeUtility.DrawSettings(body, settings);
-                    break;
-                case Features.NoIdeologyLimits:
-                    NoIdeologyLimitsUtility.DrawSettings(body, settings);
-                    break;
-                case Features.RoomFood:
-                    RoomFoodUtility.DrawSettings(body, settings);
-                    break;
-                case Features.MeatOptimization:
-                    MeatOptimizationUtility.DrawSettings(body, settings);
-                    break;
-                case Features.DamageIndicators:
-                    DamageIndicatorsUtility.DrawSettings(body, settings);
-                    break;
-                case Features.LetterStackCleaner:
-                    LetterStackCleanerUtility.DrawSettings(body, settings);
-                    break;
-                case Features.SmartSpeed:
-                    SmartSpeedUtility.DrawSettings(body, settings);
-                    break;
-                case Features.EndlessGrowth:
-                    EndlessGrowthUtility.DrawSettings(body, settings);
-                    break;
-                case Features.AutoCastSpecialistCommands:
-                    AutoCastUtility.DrawSettings(body, settings);
-                    break;
-                case Features.RomanceTweaks:
-                    RomanceTweaksUtility.DrawSettings(body, settings);
-                    break;
-                case Features.RpgLevelUp:
-                    Rpg.RpgSettingsUI.Draw(body, settings);
-                    break;
-                case Features.GeneAssistant:
-                    GeneAssistant.SettingsRef.DrawSettings(body);
-                    break;
-                case Features.RealisticRooms:
-                    RealisticRoomsUtility.DrawSettings(body, settings);
-                    break;
-                case Features.BillTools:
-                    {
-                        Listing_Standard billTools = new Listing_Standard();
-                        billTools.Begin(body);
-                        billTools.CheckboxLabeled("Yuudong2.BillTools.AutoOpenTab".Translate(), ref BillToolsUtility.AutoOpenTab, "Yuudong2.BillTools.AutoOpenTabDesc".Translate());
-                        billTools.End();
-                    }
-                    break;
-                case Features.GeneRipper:
-                    GeneRipperUtility.DrawSettings(body, settings);
-                    break;
-                case Features.TradeStockBoost:
-                    TradingStockUtility.DrawSettings(body, settings);
-                    break;
-                case Features.FactionWar:
-                    FactionWarUtility.DrawSettings(body, settings);
-                    break;
-                case Features.LitterDecay:
-                    LitterDecayUtility.DrawSettings(body, settings);
-                    break;
-                case Features.EnemyGravship:
-                    EnemyGravshipUtility.DrawSettings(body, settings);
-                    break;
-                case Features.StackLimit:
-                    StackLimitUtility.DrawSettings(body, settings);
-                    break;
-                case Features.GravshipLaunchSiteExpiry:
-                    GravshipLaunchSiteUtility.DrawSettings(body, settings);
-                    break;
-                case Features.QualityDurability:
-                    QualityDurabilityUtility.DrawSettings(body, settings);
-                    break;
-                case Features.UnlimitedThreatScale:
-                    UnlimitedThreatScaleUtility.DrawSettings(body, settings);
-                    break;
+                draw(body, settings);
             }
         }
 

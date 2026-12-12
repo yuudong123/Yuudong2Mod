@@ -17,6 +17,56 @@ using Verse.AI.Group;
 
 namespace Yuudong2Mod
 {
+    // 기지와 중력선은 같은 .bp 파일을 서로 다른 깊이까지 읽는다.
+    internal static class BlueprintIndex
+    {
+        internal static Stream Open(string path)
+        {
+            FileStream file = File.OpenRead(path);
+            try
+            {
+                bool gzip = file.ReadByte() == 0x1F && file.ReadByte() == 0x8B;
+                file.Position = 0;
+                return gzip ? new GZipStream(file, CompressionMode.Decompress) : file;
+            }
+            catch
+            {
+                file.Dispose();
+                throw;
+            }
+        }
+
+        internal static bool IsFileError(Exception e) => e is IOException || e is UnauthorizedAccessException;
+
+        internal static string[] ReadIndex(string path)
+        {
+            try
+            {
+                return File.Exists(path) ? File.ReadAllLines(path) : Array.Empty<string>();
+            }
+            catch (Exception e) when (IsFileError(e))
+            {
+                Log.Warning($"[Yuudong2Mod] Could not read {Path.GetFileName(path)}, rebuilding index: {e.Message}");
+                return Array.Empty<string>();
+            }
+        }
+
+        internal static void WriteIndex(string path, IEnumerable<string> lines)
+        {
+            try
+            {
+                File.WriteAllLines(path, lines);
+            }
+            catch (Exception e) when (IsFileError(e))
+            {
+                Log.Warning($"[Yuudong2Mod] Could not save {Path.GetFileName(path)}, using in-memory index: {e.Message}");
+            }
+        }
+
+        internal static bool Matches(FileInfo file, long length, long modified) =>
+            file.Length == length && file.LastWriteTimeUtc.Ticks == modified;
+    }
+
     public static class EnemyBaseUtility
     {
         // 바닐라 정착지 방어 병력(1150~1600)의 가운데 값. 이 값일 때 기지 크기가 바닐라와 같다.
@@ -415,27 +465,21 @@ namespace Yuudong2Mod
             cacheable = true;
             try
             {
-                using (FileStream stream = File.OpenRead(file))
+                using (Stream source = BlueprintIndex.Open(file))
                 {
-                    bool gzip = stream.ReadByte() == 0x1F && stream.ReadByte() == 0x8B;
-                    stream.Position = 0;
-                    using (Stream source = gzip ? new GZipStream(stream, CompressionMode.Decompress) : (Stream)stream)
+                    byte[] buffer = new byte[1024];
+                    int read = 0;
+                    int n;
+                    while (read < buffer.Length && (n = source.Read(buffer, read, buffer.Length - read)) > 0)
                     {
-                        byte[] buffer = new byte[1024];
-                        int read = 0;
-                        int n;
-                        while (read < buffer.Length && (n = source.Read(buffer, read, buffer.Length - read)) > 0)
-                        {
-                            read += n;
-                        }
-
-                        Match tag = SnapshotTag.Match(Encoding.UTF8.GetString(buffer, 0, read));
-                        Match w = WidthAttribute.Match(tag.Value);
-                        Match h = HeightAttribute.Match(tag.Value);
-                        return tag.Success && w.Success && h.Success
-                            && int.TryParse(w.Groups[1].Value, out width)
-                            && int.TryParse(h.Groups[1].Value, out height);
+                        read += n;
                     }
+                    Match tag = SnapshotTag.Match(Encoding.UTF8.GetString(buffer, 0, read));
+                    Match w = WidthAttribute.Match(tag.Value);
+                    Match h = HeightAttribute.Match(tag.Value);
+                    return tag.Success && w.Success && h.Success
+                        && int.TryParse(w.Groups[1].Value, out width)
+                        && int.TryParse(h.Groups[1].Value, out height);
                 }
             }
             catch (IOException)
@@ -450,6 +494,7 @@ namespace Yuudong2Mod
             }
             catch (InvalidDataException)
             {
+                cacheable = false;
                 return false;
             }
         }
@@ -458,7 +503,7 @@ namespace Yuudong2Mod
         // 읽은 크기를 파일 이름·바이트 수와 함께 Config 폴더에 남겨 두고, 새로 생기거나 바뀐 파일만 읽는다. 크기 0은 읽을 수 없는 파일이다.
         private const string SizeCacheFileName = "Yuudong2Mod_RealRuinsSizes.txt";
 
-        private static Dictionary<string, (long length, int width, int height)> sizeCache;
+        private static Dictionary<string, (long length, long modified, int width, int height)> sizeCache;
 
         private static string SizeCachePath => Path.Combine(GenFilePaths.ConfigFolderPath, SizeCacheFileName);
 
@@ -469,40 +514,22 @@ namespace Yuudong2Mod
                 return;
             }
 
-            sizeCache = new Dictionary<string, (long, int, int)>(StringComparer.Ordinal);
-            try
+            sizeCache = new Dictionary<string, (long, long, int, int)>(StringComparer.Ordinal);
+            foreach (string line in BlueprintIndex.ReadIndex(SizeCachePath))
             {
-                if (!File.Exists(SizeCachePath))
+                string[] parts = line.Split('\t');
+                if (parts.Length == 5 && long.TryParse(parts[1], out long length) && long.TryParse(parts[2], out long modified)
+                    && int.TryParse(parts[3], out int width) && int.TryParse(parts[4], out int height))
                 {
-                    return;
+                    sizeCache[parts[0]] = (length, modified, width, height);
                 }
-
-                foreach (string line in File.ReadAllLines(SizeCachePath))
-                {
-                    string[] parts = line.Split('\t');
-                    if (parts.Length == 4 && long.TryParse(parts[1], out long length) && int.TryParse(parts[2], out int width) && int.TryParse(parts[3], out int height))
-                    {
-                        sizeCache[parts[0]] = (length, width, height);
-                    }
-                }
-            }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
-            {
-                Log.Warning("[Yuudong2Mod] RealRuinsBases: could not read the blueprint size cache; reading blueprint headers again. " + e.Message);
             }
         }
 
         private static void SaveSizeCache()
         {
-            try
-            {
-                File.WriteAllLines(SizeCachePath, sizeCache.OrderBy(e => e.Key, StringComparer.Ordinal)
-                    .Select(e => $"{e.Key}\t{e.Value.length}\t{e.Value.width}\t{e.Value.height}"));
-            }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
-            {
-                Log.Warning("[Yuudong2Mod] RealRuinsBases: could not save the blueprint size cache. " + e.Message);
-            }
+            BlueprintIndex.WriteIndex(SizeCachePath, sizeCache.OrderBy(e => e.Key, StringComparer.Ordinal)
+                .Select(e => $"{e.Key}\t{e.Value.length}\t{e.Value.modified}\t{e.Value.width}\t{e.Value.height}"));
         }
 
         // 받아 둔 기지 파일마다 크기. 캐시에 없거나 바이트 수가 달라진 파일만 머리말을 읽고, 사라진 파일은 캐시에서 뺀다.
@@ -526,7 +553,7 @@ namespace Yuudong2Mod
                 present.Add(info.Name);
                 int width;
                 int height;
-                if (sizeCache.TryGetValue(info.Name, out (long length, int width, int height) cached) && cached.length == info.Length)
+                if (sizeCache.TryGetValue(info.Name, out var cached) && BlueprintIndex.Matches(info, cached.length, cached.modified))
                 {
                     width = cached.width;
                     height = cached.height;
@@ -543,7 +570,7 @@ namespace Yuudong2Mod
 
                     if (cacheable)
                     {
-                        sizeCache[info.Name] = (info.Length, width, height);
+                        sizeCache[info.Name] = (info.Length, info.LastWriteTimeUtc.Ticks, width, height);
                     }
                     else
                     {
@@ -679,7 +706,10 @@ namespace Yuudong2Mod
                 ResolveParams rp = new ResolveParams { faction = faction, rect = target };
                 BaseGen.globalSettings.map = map;
                 BaseGen.globalSettings.mainRect = target;
-                scatter.Invoke(null, new[] { rp, context, null, null });
+                using (ImportedPawnHealth.BeginImport())
+                {
+                    scatter.Invoke(null, new[] { rp, context, null, null });
+                }
 
                 object state = contextState.GetValue(context);
                 rect = (CellRect)placementRect.GetValue(state);

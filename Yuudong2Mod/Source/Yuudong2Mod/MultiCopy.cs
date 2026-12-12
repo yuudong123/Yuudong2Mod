@@ -148,6 +148,12 @@ namespace Yuudong2Mod
             return sources.Keys.ToList();
         }
 
+        public override void Deselected()
+        {
+            base.Deselected();
+            sources.Clear();
+        }
+
         protected override bool Repeatable => true;
 
         protected override ThingDef PlacedDef(Thing thing)
@@ -183,6 +189,18 @@ namespace Yuudong2Mod
                 MultiCopyUtility.CopySource source = sources[placement.thing];
                 ThingDef def = placement.def;
                 ThingDef stuff = source.stuff;
+                if (Yuudong2Mod.AppliedFeatures.Contains(Features.GloomyWallReplace) && WallSwapUtility.IsGloomyWall(def)
+                    && WallSwapUtility.TryFind(placement.center, Map, def, stuff, placement.rot, out Thing old, out Rot4 rotation))
+                {
+                    WallSwapUtility.DoSwap(old, def, stuff, rotation);
+                    FleckMaker.ThrowMetaPuffs(placement.rect, Map);
+                    continue;
+                }
+                if (Yuudong2Mod.AppliedFeatures.Contains(Features.ReplaceStuff)
+                    && ReplaceStuffUtility.TryReplaceAt(def, stuff, placement.center, Map, placement.rot))
+                {
+                    continue;
+                }
 
                 foreach (Thing thing in placement.center.GetThingList(Map).ToList())
                 {

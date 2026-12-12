@@ -28,6 +28,20 @@ namespace Yuudong2Mod
             return def != null && Array.IndexOf(DragonbornGeneDefNames, def.defName) >= 0;
         }
 
+        internal static void RestoreSuppressedGenes(Pawn_GeneTracker tracker, bool healingOnly)
+        {
+            if (Scribe.mode != LoadSaveMode.PostLoadInit || tracker?.GenesListForReading == null) return;
+            foreach (Gene gene in tracker.GenesListForReading)
+            {
+                GeneDef by = gene?.overriddenByGene?.def;
+                if (by == null || by == gene.def) continue;
+                bool relevant = healingOnly
+                    ? IsDragonborn(gene.def) && by.defName is "WoundHealing_Slow" or "WoundHealing_Fast" or "WoundHealing_SuperFast"
+                    : IsDragonborn(by) || IsDragonborn(gene.def);
+                if (relevant && !gene.def.ConflictsWith(by)) gene.OverrideBy(null);
+            }
+        }
+
         private static bool DragonianActive
         {
             get
@@ -44,19 +58,7 @@ namespace Yuudong2Mod
     {
         private static void Postfix(Pawn_GeneTracker __instance)
         {
-            if (Scribe.mode != LoadSaveMode.PostLoadInit || __instance?.GenesListForReading == null)
-            {
-                return;
-            }
-
-            foreach (Gene gene in __instance.GenesListForReading)
-            {
-                Gene by = gene?.overriddenByGene;
-                if (by != null && by.def != gene.def && (DragonianCompatibilityUtility.IsDragonborn(by.def) || DragonianCompatibilityUtility.IsDragonborn(gene.def)) && !gene.def.ConflictsWith(by.def))
-                {
-                    gene.OverrideBy(null);
-                }
-            }
+            DragonianCompatibilityUtility.RestoreSuppressedGenes(__instance, false);
         }
     }
 }

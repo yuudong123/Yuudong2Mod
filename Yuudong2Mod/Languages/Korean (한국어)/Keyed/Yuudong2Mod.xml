@@ -839,4 +839,5 @@
   <Yuudong2.BillTools.CopyAll>이 작업대의 지시서 {0}개 모두 복사</Yuudong2.BillTools.CopyAll>
   <Yuudong2.BillTools.PasteAll>복사한 지시서 모두 붙여넣기 ({1}개 중 여기서 할 수 있는 {0}개)</Yuudong2.BillTools.PasteAll>
 
+  <Yuudong2.Surgery.Reason.Conflict>같은 부위의 다른 계획과 충돌함</Yuudong2.Surgery.Reason.Conflict>
 </LanguageData>

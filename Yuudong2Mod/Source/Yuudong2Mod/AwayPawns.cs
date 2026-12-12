@@ -36,9 +36,14 @@ namespace Yuudong2Mod
 
     public static class AwayPawnRegistry
     {
-        private static readonly HashSet<Pawn> pawns = new HashSet<Pawn>();
-        private static readonly List<Pawn> result = new List<Pawn>();
-        private static Game owner;
+        private sealed class Registry
+        {
+            public readonly HashSet<Pawn> pawns = new();
+            public readonly List<Pawn> result = new();
+        }
+
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Game, Registry> registries = new();
+        private static Registry ForCurrentGame => registries.GetValue(Current.Game, _ => new Registry());
 
         public static Map OriginMapOf(Pawn pawn)
         {
@@ -63,15 +68,6 @@ namespace Yuudong2Mod
             }
         }
 
-        private static void EnsureCurrentGame()
-        {
-            if (owner != Current.Game)
-            {
-                pawns.Clear();
-                owner = Current.Game;
-            }
-        }
-
         public static void Update(Pawn pawn, Map originMap)
         {
             if (pawn == null)
@@ -79,7 +75,7 @@ namespace Yuudong2Mod
                 return;
             }
 
-            EnsureCurrentGame();
+            var pawns = ForCurrentGame.pawns;
             if (originMap != null)
             {
                 pawns.Add(pawn);
@@ -92,7 +88,9 @@ namespace Yuudong2Mod
 
         public static List<Pawn> PawnsAwayFrom(Map map)
         {
-            EnsureCurrentGame();
+            Registry registry = ForCurrentGame;
+            var pawns = registry.pawns;
+            var result = registry.result;
             pawns.RemoveWhere(p => p.Discarded || OriginMapOf(p) == null);
             result.Clear();
             foreach (Pawn pawn in pawns)

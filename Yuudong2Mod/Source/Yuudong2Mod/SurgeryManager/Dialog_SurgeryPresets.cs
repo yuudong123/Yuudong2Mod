@@ -199,7 +199,7 @@ namespace Yuudong2Mod.SurgeryManager
             RecipeDef recipe = SurgeryPlanner.RecipesFor(hediff, part).FirstOrDefault();
             foreach (SurgeryPlanEntry other in selected.entries.Where(e => e.part == part))
             {
-                if (recipe != null && !recipe.CompatibleWithHediff(other.hediff))
+                if (SurgeryPlanner.Conflict(recipe, SurgeryPlanner.RecipesFor(other.hediff, part).FirstOrDefault()))
                 {
                     Messages.Message("Yuudong2.Surgery.Editor.Incompatible".Translate(hediff.LabelCap, other.hediff.LabelCap), MessageTypeDefOf.RejectInput, historical: false);
                     return;

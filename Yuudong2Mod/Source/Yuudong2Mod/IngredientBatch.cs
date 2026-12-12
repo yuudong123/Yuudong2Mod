@@ -5,7 +5,6 @@ using RimWorld;
 using UnityEngine;
 using Verse;
 using Verse.AI;
-using Verse.Sound;
 
 namespace Yuudong2Mod
 {
@@ -80,20 +79,11 @@ namespace Yuudong2Mod
             {
                 return false;
             }
-            Map map = pawn.Map;
-            IntVec3 cell = thing.Position;
-            Thing split = thing.SplitOff(count);
-            if (!pawn.inventory.innerContainer.TryAdd(split, canMergeWithExistingStacks: false))
+            if (!MultiHaulUtility.TryTakeSplit(pawn, thing, count, out Thing split))
             {
-                if (!split.Spawned && !split.Destroyed)
-                {
-                    GenPlace.TryPlaceThing(split, cell, map, ThingPlaceMode.Near);
-                }
                 return false;
             }
             job.targetQueueB[index] = split;
-            thing.def.soundPickup?.PlayOneShot(new TargetInfo(cell, map));
-            map.resourceCounter.UpdateResourceCounts();
             return true;
         }
 
@@ -119,7 +109,21 @@ namespace Yuudong2Mod
         {
             List<Toil> toils = new List<Toil>();
             HashSet<Thing> skipped = new HashSet<Thing>();
+            // UpdateResourceCounts는 모든 저장소를 훑으므로 수거를 마치거나 중단할 때만 갱신한다.
+            Map dirtyMap = null;
+            void RefreshCounts()
+            {
+                dirtyMap?.resourceCounter.UpdateResourceCounts();
+                dirtyMap = null;
+            }
+            driver.AddFinishAction(_ => RefreshCounts());
             Toil done = Toils_Jump.Jump(extract);
+            Action jump = done.initAction;
+            done.initAction = () =>
+            {
+                RefreshCounts();
+                jump();
+            };
 
             Toil end = ToilMaker.MakeToil("Yuudong2GatherEnd");
             end.initAction = delegate
@@ -186,9 +190,16 @@ namespace Yuudong2Mod
             take.initAction = delegate
             {
                 Thing thing = driver.job.GetTarget(TargetIndex.B).Thing;
-                if (thing != null && !Take(driver.pawn, driver.job, thing))
+                if (thing != null)
                 {
-                    skipped.Add(thing);
+                    if (Take(driver.pawn, driver.job, thing))
+                    {
+                        dirtyMap = driver.pawn.Map;
+                    }
+                    else
+                    {
+                        skipped.Add(thing);
+                    }
                 }
             };
             take.defaultCompleteMode = ToilCompleteMode.Instant;
@@ -200,7 +211,7 @@ namespace Yuudong2Mod
         }
     }
 
-    [HarmonyPatchCategory(Features.IngredientBatch)]
+    [HarmonyPatchCategory(SaveCompatibility.Category)]
     [HarmonyPatch(typeof(JobDriver_DoBill), "MakeNewToils")]
     internal static class JobDriver_DoBill_MakeNewToils_IngredientBatch_Patch
     {
@@ -208,6 +219,20 @@ namespace Yuudong2Mod
 
         private static IEnumerable<Toil> Postfix(IEnumerable<Toil> __result, JobDriver_DoBill __instance)
         {
+            bool active = Yuudong2Mod.AppliedFeatures.Contains(Features.IngredientBatch);
+            if (!active && Scribe.mode != LoadSaveMode.PostLoadInit)
+            {
+                return __result;
+            }
+
+            // 수거 도중 저장하고 기능을 꺼도 기존 단계 번호를 복원한다.
+            List<Toil> toils = new List<Toil>(__result);
+            bool resuming = __instance.CurToilIndex >= toils.Count;
+            if (!active && !resuming)
+            {
+                return toils;
+            }
+
             __instance.AddFinishAction(delegate(JobCondition condition)
             {
                 if (condition != JobCondition.Succeeded)
@@ -216,17 +241,16 @@ namespace Yuudong2Mod
                 }
             });
 
-            List<Toil> toils = new List<Toil>(__result);
             Toil extract = toils.Find(t => t.debugName == ExtractToilName);
             if (extract == null)
             {
-                Log.ErrorOnce($"[Yuudong2Mod] 재료 한 번에 가져오기: 바닐라 작업대 일에서 '{ExtractToilName}' 단계를 찾지 못해 바닐라처럼 나릅니다.", 73920412);
+                Log.ErrorOnce($"[Yuudong2Mod] 재료 한 번에 가져오기: 바닐라 작업대 일에서 '{ExtractToilName}' 단계를 찾지 못해 바닐라처럼 나릅니다.", 73920413);
                 return toils;
             }
 
             List<Toil> gather = IngredientBatchUtility.GatherToils(__instance, extract);
             Action original = extract.initAction;
-            bool tried = false;
+            bool tried = resuming;
             extract.initAction = delegate
             {
                 if (!tried)

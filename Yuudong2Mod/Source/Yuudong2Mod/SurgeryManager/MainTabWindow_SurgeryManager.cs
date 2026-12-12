@@ -30,6 +30,9 @@ namespace Yuudong2Mod.SurgeryManager
         private List<Slot> slots;
         private readonly Dictionary<Pawn, List<PlanStatus>> statusCache = new Dictionary<Pawn, List<PlanStatus>>();
         private int cacheFrame = -9999;
+        private int materialsFrame = -1;
+        private Map cacheMap;
+        private Dictionary<ThingDef, int> materialNeeds;
 
         private const float LineHeight = 20f;
         private const float TabBarHeight = 32f;
@@ -62,6 +65,17 @@ namespace Yuudong2Mod.SurgeryManager
         public void Invalidate()
         {
             cacheFrame = -9999;
+            materialsFrame = -1;
+            materialNeeds = null;
+            cacheMap = null;
+            statusCache.Clear();
+            healthCache.Clear();
+        }
+
+        public override void PostClose()
+        {
+            Invalidate();
+            base.PostClose();
         }
 
         private List<Slot> Slots
@@ -102,15 +116,20 @@ namespace Yuudong2Mod.SurgeryManager
             }
         }
 
+        private void RefreshCaches()
+        {
+            int frame = Time.frameCount;
+            if (cacheMap != Find.CurrentMap || frame < cacheFrame || frame - cacheFrame >= RefreshFrames)
+            {
+                Invalidate();
+                cacheFrame = frame;
+                cacheMap = Find.CurrentMap;
+            }
+        }
+
         private List<PlanStatus> StatusFor(Pawn pawn)
         {
-            if (Time.frameCount - cacheFrame > RefreshFrames)
-            {
-                statusCache.Clear();
-                healthCache.Clear();
-                cacheFrame = Time.frameCount;
-            }
-
+            RefreshCaches();
             if (!statusCache.TryGetValue(pawn, out List<PlanStatus> list))
             {
                 list = SurgeryPlanner.Evaluate(pawn, Plans.PresetFor(pawn));
@@ -208,7 +227,7 @@ namespace Yuudong2Mod.SurgeryManager
 
         private HealthSummary HealthFor(Pawn pawn)
         {
-            StatusFor(pawn);
+            RefreshCaches();
             if (!healthCache.TryGetValue(pawn, out HealthSummary summary))
             {
                 summary = HealthSummary.Build(pawn);
@@ -351,15 +370,10 @@ namespace Yuudong2Mod.SurgeryManager
             return x + width + 16f;
         }
 
-        // 모든 정착민의 계획을 다 채우는 데 필요한 주재료와 지금 맵에 있는 개수.
-        private void DoMaterials(Rect rect)
+        private Dictionary<ThingDef, int> MaterialNeeds(Map map)
         {
-            Map map = Find.CurrentMap;
-            if (map == null)
-            {
-                return;
-            }
-
+            RefreshCaches();
+            if (materialsFrame == Time.frameCount && materialNeeds != null) return materialNeeds;
             Dictionary<ThingDef, int> need = new Dictionary<ThingDef, int>();
             foreach (Pawn pawn in Colonists())
             {
@@ -377,7 +391,15 @@ namespace Yuudong2Mod.SurgeryManager
             }
 
             // 강화 부품을 만드는 데 드는 일반 부품(예: 생체공학 척추)도 재료 칸에 함께 보인다.
-            need = SurgeryCrafting.WithPartIngredients(map, need);
+            materialsFrame = Time.frameCount;
+            return materialNeeds = SurgeryCrafting.WithPartIngredients(map, need);
+        }
+
+        private void DoMaterials(Rect rect)
+        {
+            Map map = Find.CurrentMap;
+            if (map == null) return;
+            Dictionary<ThingDef, int> need = MaterialNeeds(map);
 
             Widgets.Label(new Rect(rect.x, rect.y + 4f, 60f, 24f), "Yuudong2.Surgery.Materials".Translate());
             float x = rect.x + 64f;
@@ -444,6 +466,7 @@ namespace Yuudong2Mod.SurgeryManager
         {
             SurgeryCrafting.Result result = SurgeryCrafting.Order(map, item, target);
             string bench = result.bench?.LabelCap;
+            if (result.bill?.repeatMode == BillRepeatModeDefOf.TargetCount) target = result.bill.targetCount;
             switch (result.outcome)
             {
                 case SurgeryCrafting.Outcome.Created:
@@ -469,17 +492,7 @@ namespace Yuudong2Mod.SurgeryManager
 
         private static void JumpToBench(Map map, ThingDef item)
         {
-            HashSet<ThingDef> benches = new HashSet<ThingDef>();
-            foreach (RecipeDef recipe in DefDatabase<RecipeDef>.AllDefsListForReading)
-            {
-                if (recipe.products != null && recipe.products.Any(p => p.thingDef == item))
-                {
-                    foreach (ThingDef user in recipe.AllRecipeUsers)
-                    {
-                        benches.Add(user);
-                    }
-                }
-            }
+            var benches = new HashSet<ThingDef>(SurgeryCrafting.RecipesMaking(item).SelectMany(recipe => recipe.AllRecipeUsers));
 
             Building bench = map.listerBuildings.allBuildingsColonist.FirstOrDefault(b => benches.Contains(b.def));
             if (bench != null)
@@ -742,7 +755,9 @@ namespace Yuudong2Mod.SurgeryManager
 
         private void QueueFor(List<Pawn> pawns)
         {
-            Dictionary<ThingDef, int> used = new Dictionary<ThingDef, int>();
+            Map map = Find.CurrentMap;
+            if (map == null) return;
+            var used = Plans.onlyWithMaterials ? SurgeryPlanner.Reservations(map) : new Dictionary<ThingDef, int>();
             int queued = 0;
             int noMaterials = 0;
             foreach (Pawn pawn in pawns)

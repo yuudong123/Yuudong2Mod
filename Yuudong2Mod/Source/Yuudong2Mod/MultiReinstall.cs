@@ -27,6 +27,19 @@ namespace Yuudong2Mod
             return Find.Selector.SelectedObjectsListForReading.OfType<Building>().Where(CanReinstall).ToList();
         }
 
+        private static int countedFrame = -1;
+        private static bool multipleSelected;
+
+        internal static bool MultipleSelected()
+        {
+            if (countedFrame != Time.frameCount)
+            {
+                countedFrame = Time.frameCount;
+                multipleSelected = Find.Selector.SelectedObjectsListForReading.OfType<Building>().Where(CanReinstall).Skip(1).Any();
+            }
+            return multipleSelected;
+        }
+
         public static Designator_MultiReinstall Designator => designator ??= new Designator_MultiReinstall();
 
         // 옮기기 청사진을 막는 건물이 자기도 옮겨 갈 건물이면 철거하지 않고 떼어 낸다.
@@ -141,12 +154,29 @@ namespace Yuudong2Mod
             return MultiReinstallUtility.SelectedReinstallable().Cast<Thing>().ToList();
         }
 
-        protected override void Started(List<Thing> group)
+        private readonly HashSet<Thing> ignored = new();
+
+        protected override void PrepareChecks(List<Placement> placements)
         {
-            foreach (Thing building in group)
+            // 기존 설치 예정지는 미리보기에서만 무시하고 확정할 때 취소한다. 제자리에 두는 건물의 예정지도 확정하면 취소되므로 함께 무시한다.
+            ignored.Clear();
+            foreach (Placement placement in placements)
             {
-                InstallBlueprintUtility.CancelBlueprintsFor((Building)building);
+                if (placement.Moves)
+                {
+                    ignored.Add(placement.thing);
+                }
+                if (InstallBlueprintUtility.ExistingBlueprintFor(placement.thing) is Thing blueprint)
+                {
+                    ignored.Add(blueprint);
+                }
             }
+        }
+
+        public override void Deselected()
+        {
+            ignored.Clear();
+            base.Deselected();
         }
 
         protected override AcceptanceReport CanPlaceGroup(List<Placement> placements)
@@ -164,7 +194,7 @@ namespace Yuudong2Mod
             Thing building = placement.thing;
             ThingDef def = placement.def;
             Map map = building.Map;
-            var ignored = new HashSet<Thing>(all.Where(p => p.Moves).Select(p => p.thing));
+            var previous = MultiReinstallUtility.ignoredForPlacement;
             MultiReinstallUtility.ignoredForPlacement = ignored;
             try
             {
@@ -183,7 +213,7 @@ namespace Yuudong2Mod
             }
             finally
             {
-                MultiReinstallUtility.ignoredForPlacement = null;
+                MultiReinstallUtility.ignoredForPlacement = previous;
             }
 
             return InteractionCellsFreeInGroup(placement, all);
@@ -191,6 +221,7 @@ namespace Yuudong2Mod
 
         protected override void Place(List<Placement> placements)
         {
+            // 고른 건물의 기존 이동 예약은 모두 취소한다. 제자리에 둔 건물도 이전 예약대로 옮겨지면 안 된다.
             foreach (Placement placement in placements)
             {
                 InstallBlueprintUtility.CancelBlueprintsFor((Building)placement.thing);
@@ -217,7 +248,7 @@ namespace Yuudong2Mod
                 yield return gizmo;
             }
 
-            if (Find.Selector.NumSelected >= 2 && MultiReinstallUtility.CanReinstall(__instance) && MultiReinstallUtility.SelectedReinstallable().Count >= 2)
+            if (Find.Selector.NumSelected >= 2 && MultiReinstallUtility.CanReinstall(__instance) && MultiReinstallUtility.MultipleSelected())
             {
                 yield return MultiReinstallUtility.Designator;
             }

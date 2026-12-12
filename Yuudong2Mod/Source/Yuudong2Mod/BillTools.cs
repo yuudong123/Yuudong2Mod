@@ -29,7 +29,12 @@ namespace Yuudong2Mod
 
         private static readonly ConditionalWeakTable<Bill_Production, Extra> extras = new ConditionalWeakTable<Bill_Production, Extra>();
 
-        private static readonly List<Bill> clipboard = new List<Bill>();
+        // 기능을 꺼도 기존 지시서의 필터가 저장·복제되도록 별도 카테고리로 둔다.
+        public const string StorageCategory = "Yuudong2.BillStorage";
+
+        // 이전 정착민 제한과 저장 구역을 다른 게임에 붙여넣지 않는다.
+        private static readonly ConditionalWeakTable<Game, List<Bill>> clipboards = new();
+        private static List<Bill> Clipboard => clipboards.GetOrCreateValue(Current.Game);
 
         public static ThingFilter AlsoCount(Bill_Production bill)
         {
@@ -176,25 +181,26 @@ namespace Yuudong2Mod
         // 모두 복사: 그때의 지시서를 복제해 둔다(원본을 지우거나 고쳐도 붙여넣는 내용은 그대로).
         public static void CopyAll(Building_WorkTable bench)
         {
+            List<Bill> clipboard = Clipboard;
             clipboard.Clear();
             foreach (Bill bill in bench.billStack.Bills)
             {
-                if (bill.recipe != null && !bill.deleted)
+                if (WorkbenchLinkUtility.Linkable(bill))
                 {
                     clipboard.Add(bill.Clone());
                 }
             }
         }
 
-        public static bool HasClipboard => clipboard.Count > 0;
+        public static bool HasClipboard => Clipboard.Count > 0;
 
-        public static int ClipboardCount => clipboard.Count;
+        public static int ClipboardCount => Clipboard.Count;
 
         // 이 작업대에서 할 수 있는 지시서만 붙여넣는다. 붙여 넣은 수를 돌려준다.
         public static int PasteAll(Building_WorkTable bench)
         {
             int pasted = 0;
-            foreach (Bill bill in clipboard)
+            foreach (Bill bill in Clipboard)
             {
                 if (bench.billStack.Count >= BillStack.MaxCount || !bench.def.AllRecipes.Contains(bill.recipe) || !bill.recipe.AvailableNow || !bill.recipe.AvailableOnNow(bench))
                 {
@@ -212,12 +218,13 @@ namespace Yuudong2Mod
 
         public static int PastableCount(Building_WorkTable bench)
         {
-            return clipboard.Count(b => bench.def.AllRecipes.Contains(b.recipe) && b.recipe.AvailableNow && b.recipe.AvailableOnNow(bench));
+            int room = System.Math.Max(0, BillStack.MaxCount - bench.billStack.Count);
+            return Clipboard.Where(b => bench.def.AllRecipes.Contains(b.recipe) && b.recipe.AvailableNow && b.recipe.AvailableOnNow(bench)).Take(room).Count();
         }
     }
 
     // 함께 셀 물건을 지시서 안에 저장한다. 이름은 BWM과 같아서 기존 세이브를 이어받는다.
-    [HarmonyPatchCategory(Features.BillTools)]
+    [HarmonyPatchCategory(BillToolsUtility.StorageCategory)]
     [HarmonyPatch(typeof(Bill_Production), nameof(Bill_Production.ExposeData))]
     internal static class Bill_Production_ExposeData_BillTools_Patch
     {
@@ -250,7 +257,7 @@ namespace Yuudong2Mod
         }
     }
 
-    [HarmonyPatchCategory(Features.BillTools)]
+    [HarmonyPatchCategory(BillToolsUtility.StorageCategory)]
     [HarmonyPatch(typeof(Bill_Production), nameof(Bill_Production.Clone))]
     internal static class Bill_Production_Clone_BillTools_Patch
     {

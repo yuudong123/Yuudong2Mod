@@ -68,6 +68,21 @@ namespace Yuudong2Mod.SurgeryManager
             return typeof(Recipe_InstallArtificialBodyPart).IsAssignableFrom(recipe.workerClass);
         }
 
+        // 태그가 없는 생체공학 팔과 초월공학 팔도 한쪽 어깨에 함께 장착할 수 없다.
+        internal static bool Conflict(RecipeDef a, RecipeDef b)
+        {
+            if (a?.addsHediff == null || b?.addsHediff == null) return false;
+            return (IsReplacement(a) && IsReplacement(b))
+                || !a.CompatibleWithHediff(b.addsHediff) || !b.CompatibleWithHediff(a.addsHediff);
+        }
+
+        private static bool AvailableFor(Pawn pawn, BodyPartRecord part, RecipeDef recipe)
+        {
+            return recipe.AvailableNow && recipe.Worker.AvailableReport(pawn).Accepted
+                && recipe.Worker.GetPartsToApplyOn(pawn, recipe).Contains(part)
+                && recipe.AvailableOnNow(pawn, part);
+        }
+
         // 최적화 나노봇처럼 며칠에 걸쳐 단계가 올라가는 임플란트.
         public static bool IsGradual(HediffDef hediff)
         {
@@ -107,7 +122,8 @@ namespace Yuudong2Mod.SurgeryManager
                         continue;
                     }
 
-                    RecipeDef recipe = RecipesFor(entry.hediff, entry.part).FirstOrDefault(r => pawn.def.AllRecipes.Contains(r));
+                    var candidates = RecipesFor(entry.hediff, entry.part).Where(r => pawn.def.AllRecipes.Contains(r));
+                    RecipeDef recipe = candidates.FirstOrDefault();
                     status.recipe = recipe;
                     if (recipe == null)
                     {
@@ -116,13 +132,32 @@ namespace Yuudong2Mod.SurgeryManager
                         continue;
                     }
 
-                    if (bills != null && bills.Any(b => b is Bill_Medical m && m.recipe == recipe && m.Part == part))
+                    if (bills != null && bills.Any(b => b is Bill_Medical m && m.recipe.addsHediff == entry.hediff && m.Part == part))
                     {
                         status.state = PlanState.Queued;
                         continue;
                     }
 
-                    if (!recipe.AvailableNow)
+                    // 저장된 이전 프리셋과 건강 탭에서 따로 예약한 수술도 고려한다.
+                    if (preset.entries.Any(e => e != entry && e.part == entry.part &&
+                            Conflict(recipe, RecipesFor(e.hediff, e.part).FirstOrDefault(r => pawn.def.AllRecipes.Contains(r))))
+                        || (bills != null && bills.Any(b => b is Bill_Medical m && m.Part == part && Conflict(recipe, m.recipe))))
+                    {
+                        status.state = PlanState.Blocked;
+                        status.reason = "Yuudong2.Surgery.Reason.Conflict".Translate();
+                        status.recipe = null;
+                        continue;
+                    }
+
+                    RecipeDef available = candidates.FirstOrDefault(r => AvailableFor(pawn, part, r));
+                    if (available != null)
+                    {
+                        status.recipe = available;
+                        status.state = PlanState.Missing;
+                        continue;
+                    }
+
+                    if (!candidates.Any(r => r.AvailableNow))
                     {
                         status.state = PlanState.Blocked;
                         ResearchProjectDef research = recipe.researchPrerequisite ?? recipe.researchPrerequisites?.FirstOrDefault(r => !r.IsFinished);
@@ -130,14 +165,8 @@ namespace Yuudong2Mod.SurgeryManager
                         continue;
                     }
 
-                    if (!recipe.Worker.GetPartsToApplyOn(pawn, recipe).Contains(part))
-                    {
-                        status.state = PlanState.Blocked;
-                        status.reason = "Yuudong2.Surgery.Reason.NotNow".Translate();
-                        continue;
-                    }
-
-                    status.state = PlanState.Missing;
+                    status.state = PlanState.Blocked;
+                    status.reason = "Yuudong2.Surgery.Reason.NotNow".Translate();
                 }
             }
 
@@ -189,41 +218,68 @@ namespace Yuudong2Mod.SurgeryManager
             return count;
         }
 
-        private static bool HasIngredients(Map map, RecipeDef recipe, Dictionary<ThingDef, int> used)
+        // 같은 맵에서 이미 대기 중인 수술은 클릭을 다시 해도 재료를 선점한다.
+        internal static Dictionary<ThingDef, int> Reservations(Map map)
         {
-            foreach (IngredientCount ingredient in recipe.ingredients)
+            var used = new Dictionary<ThingDef, int>();
+            // 의사가 지금 하고 있는 수술은 재료를 이미 들고 있거나 환자 곁에 내려놓았다. 들고 있는 재료는 맵 수량에 안 잡히므로 다시 예약하지 않는다.
+            var active = new HashSet<Bill>();
+            foreach (Pawn doctor in map.mapPawns.AllPawnsSpawned)
             {
-                int need = Math.Max(1, (int)Math.Ceiling(ingredient.GetBaseCount()));
-                int have = 0;
+                if (doctor.CurJob?.bill is Bill_Medical working)
+                    active.Add(working);
+            }
+            foreach (Pawn pawn in map.mapPawns.AllPawns)
+            {
+                var bills = pawn.health?.surgeryBills?.Bills;
+                if (bills == null) continue;
+                foreach (Bill bill in bills)
+                {
+                    if (bill is Bill_Medical medical && !bill.deleted && !bill.suspended && !active.Contains(bill))
+                        ReserveIngredients(pawn, bill.recipe, used, medical);
+                }
+            }
+            return used;
+        }
+
+        // 고정 재료부터 배정한다. 새 수술은 모든 재료가 있을 때만 차감하고
+        // 기존 예약은 일부 재료가 없어도 나머지 수량을 남겨 둔다.
+        private static bool ReserveIngredients(Pawn pawn, RecipeDef recipe, Dictionary<ThingDef, int> used, Bill_Medical existing = null)
+        {
+            var allocated = new Dictionary<ThingDef, int>();
+            var care = WorkGiver_DoBill.GetMedicalCareCategory(pawn);
+            foreach (IngredientCount ingredient in recipe.ingredients.OrderBy(i => i.filter.AllowedDefCount))
+            {
+                float remaining = ingredient.GetBaseCount();
                 foreach (ThingDef def in ingredient.filter.AllowedThingDefs)
                 {
-                    if (recipe.fixedIngredientFilter != null && !recipe.fixedIngredientFilter.Allows(def))
-                    {
+                    if (!ingredient.IsFixedIngredient && recipe.fixedIngredientFilter != null && !recipe.fixedIngredientFilter.Allows(def))
                         continue;
-                    }
+                    if (existing != null && !existing.IsFixedOrAllowedIngredient(def)) continue;
+                    if (def.IsMedicine && !care.AllowsMedicine(def)) continue;
 
-                    have += CountOnMap(map, def) - (used.TryGetValue(def, out int u) ? u : 0);
-                    if (have >= need)
-                    {
-                        break;
-                    }
+                    used.TryGetValue(def, out int prior);
+                    allocated.TryGetValue(def, out int local);
+                    float unit = recipe.IngredientValueGetter.ValuePerUnitOf(def);
+                    if (unit <= 0) continue;
+                    int required = recipe.allowMixingIngredients
+                        ? (int)Math.Ceiling(remaining / unit)
+                        : ingredient.CountRequiredOfFor(def, recipe, existing);
+                    int take = Math.Min(required, CountOnMap(pawn.MapHeld, def) - prior - local);
+                    if (!recipe.allowMixingIngredients && take < required) continue;
+                    if (take <= 0) continue;
+                    allocated[def] = local + take;
+                    remaining = recipe.allowMixingIngredients ? remaining - take * unit : 0f;
+                    if (remaining <= 0.0001f) break;
                 }
-
-                if (have < need)
-                {
-                    return false;
-                }
+                if (remaining > 0.0001f && existing == null) return false;
             }
 
-            foreach (IngredientCount ingredient in recipe.ingredients)
+            foreach (var item in allocated)
             {
-                if (ingredient.IsFixedIngredient)
-                {
-                    ThingDef def = ingredient.FixedIngredient;
-                    used[def] = (used.TryGetValue(def, out int u) ? u : 0) + Math.Max(1, (int)Math.Ceiling(ingredient.GetBaseCount()));
-                }
+                used.TryGetValue(item.Key, out int prior);
+                used[item.Key] = prior + item.Value;
             }
-
             return true;
         }
 
@@ -254,7 +310,7 @@ namespace Yuudong2Mod.SurgeryManager
                     continue;
                 }
 
-                if (options.onlyWithMaterials && !HasIngredients(map, status.recipe, used))
+                if (options.onlyWithMaterials && !ReserveIngredients(pawn, status.recipe, used))
                 {
                     result.noMaterials++;
                     continue;

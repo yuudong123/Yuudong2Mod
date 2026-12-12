@@ -45,7 +45,7 @@ namespace Yuudong2Mod
             return thing.def;
         }
 
-        protected virtual void Started(List<Thing> group)
+        protected virtual void PrepareChecks(List<Placement> placements)
         {
         }
 
@@ -63,10 +63,10 @@ namespace Yuudong2Mod
             List<Thing> things = SelectedThings();
             if (things.Count < 2)
             {
+                Deselected();
                 return;
             }
 
-            Started(things);
             members = things.Select(t => new Member { thing = t, rect = t.OccupiedRect(), rot = t.Rotation }).ToList();
             groupMap = things[0].Map;
 
@@ -87,7 +87,7 @@ namespace Yuudong2Mod
 
         public override void Deselected()
         {
-            members = new List<Member>();
+            members.Clear();
             groupMap = null;
         }
 
@@ -121,6 +121,7 @@ namespace Yuudong2Mod
                 placements.Add(new Placement { thing = thing, def = def, center = center, rot = rot, rect = rect });
             }
 
+            PrepareChecks(placements);
             return placements;
         }
 
@@ -205,9 +206,10 @@ namespace Yuudong2Mod
             }
 
             List<Placement> placements = PlacementsAt(cell);
+            bool groupAllowed = CanPlaceGroup(placements).Accepted;
             foreach (Placement placement in placements)
             {
-                Color color = CanPlace(placement, placements).Accepted ? Designator_Place.CanPlaceColor : Designator_Place.CannotPlaceColor;
+                Color color = groupAllowed && CanPlace(placement, placements).Accepted ? Designator_Place.CanPlaceColor : Designator_Place.CannotPlaceColor;
                 DrawGhost(placement, color);
                 GenDraw.DrawInteractionCells(placement.def, placement.center, placement.rot);
             }

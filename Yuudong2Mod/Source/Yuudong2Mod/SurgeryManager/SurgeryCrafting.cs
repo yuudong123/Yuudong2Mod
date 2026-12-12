@@ -27,9 +27,16 @@ namespace Yuudong2Mod.SurgeryManager
             public Building bench;
         }
 
+        private static ILookup<ThingDef, RecipeDef> recipesByProduct;
+
         public static IEnumerable<RecipeDef> RecipesMaking(ThingDef item)
         {
-            return DefDatabase<RecipeDef>.AllDefsListForReading.Where(r => r.products != null && r.products.Any(p => p.thingDef == item) && !r.IsSurgery);
+            // 연구 진행 여부와 작업대는 게임마다 바뀌므로 레시피 정의만 색인한다.
+            recipesByProduct ??= DefDatabase<RecipeDef>.AllDefsListForReading
+                .Where(r => !r.IsSurgery && r.products != null)
+                .SelectMany(r => r.products, (r, p) => (recipe: r, product: p.thingDef))
+                .ToLookup(pair => pair.product, pair => pair.recipe);
+            return recipesByProduct[item];
         }
 
         private static IEnumerable<Building> Benches(Map map)
@@ -67,8 +74,10 @@ namespace Yuudong2Mod.SurgeryManager
         public static List<KeyValuePair<ThingDef, int>> PartIngredients(ThingDef item, int missing)
         {
             List<KeyValuePair<ThingDef, int>> parts = new List<KeyValuePair<ThingDef, int>>();
-            RecipeDef recipe = RecipesMaking(item).OrderByDescending(r => r.AvailableNow).FirstOrDefault();
-            if (missing <= 0 || recipe?.ingredients == null)
+            if (missing <= 0) return parts;
+            var recipes = RecipesMaking(item);
+            RecipeDef recipe = recipes.FirstOrDefault(r => r.AvailableNow) ?? recipes.FirstOrDefault();
+            if (recipe?.ingredients == null)
             {
                 return parts;
             }
@@ -128,10 +137,17 @@ namespace Yuudong2Mod.SurgeryManager
                 existing.suspended = false;
                 existing.paused = false;
                 bool raised = false;
-                if (existing.repeatMode == BillRepeatModeDefOf.TargetCount && existing.targetCount < target)
+                if (existing.repeatMode == BillRepeatModeDefOf.TargetCount)
                 {
-                    existing.targetCount = target;
-                    raised = true;
+                    // 사용자의 ‘장착 중인 것 포함’ 등 집계 옵션은 유지하고 실제 부족분만 보정한다.
+                    int missing = System.Math.Max(0, target - SurgeryPlanner.CountOnMap(map, item));
+                    int counted = existing.recipe.WorkerCounter.CountProducts(existing);
+                    int required = System.Math.Max(target, counted + missing);
+                    if (existing.targetCount < required)
+                    {
+                        existing.targetCount = required;
+                        raised = true;
+                    }
                 }
                 else if (existing.repeatMode == BillRepeatModeDefOf.RepeatCount)
                 {
@@ -155,9 +171,10 @@ namespace Yuudong2Mod.SurgeryManager
             // 그 레시피를 쓰는 작업대 중 지시서가 적은 곳.
             Building bench = null;
             RecipeDef recipe = null;
-            foreach (Building b in Benches(map).OrderBy(b => ((IBillGiver)b).BillStack.Count))
+            foreach (Building b in Benches(map).Where(b => ((IBillGiver)b).BillStack.Count < BillStack.MaxCount)
+                .OrderBy(b => ((IBillGiver)b).BillStack.Count))
             {
-                recipe = recipes.FirstOrDefault(r => b.def.AllRecipes.Contains(r));
+                recipe = recipes.FirstOrDefault(r => b.def.AllRecipes.Contains(r) && r.AvailableOnNow(b));
                 if (recipe != null)
                 {
                     bench = b;

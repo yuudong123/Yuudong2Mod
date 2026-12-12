@@ -376,6 +376,26 @@ namespace Yuudong2Mod
             return !built.rotatable || typeof(Building_Door).IsAssignableFrom(built.thingClass);
         }
 
+        // 단일 건설과 묶음 복제가 같은 배치 판정에 맞춰 같은 교체 경로를 사용한다.
+        internal static bool TryReplaceAt(ThingDef def, ThingDef stuff, IntVec3 cell, Map map, Rot4 rotation)
+        {
+            if (stuff == null || !def.MadeFromStuff || DebugSettings.godMode || def.GetStatValueAbstract(StatDefOf.WorkToBuild, stuff) == 0f)
+            {
+                return false;
+            }
+            if (typeof(Building_Door).IsAssignableFrom(def.thingClass))
+            {
+                rotation = DoorUtility.DoorRotationAt(cell, map, def.building.preferConnectingToFences);
+            }
+            Thing replaceable = FindReplaceable(cell, map, stuff, def, rotation);
+            if (replaceable == null)
+            {
+                return false;
+            }
+            DoReplace(replaceable, stuff);
+            return true;
+        }
+
         public static void DoReplace(Thing thing, ThingDef stuff)
         {
             IntVec3 position = thing.Position;
@@ -383,13 +403,7 @@ namespace Yuudong2Mod
             Map map = thing.Map;
             CellRect rect = GenAdj.OccupiedRect(position, rotation, thing.def.size);
 
-            if (thing is Blueprint_Build blueprint)
-            {
-                BuildableDef built = blueprint.def.entityDefToBuild;
-                blueprint.Destroy(DestroyMode.Cancel);
-                GenConstruct.PlaceBlueprintForBuild(built, position, map, rotation, Faction.OfPlayer, stuff);
-            }
-            else if (thing is ReplaceFrame replaceFrame)
+            if (thing is ReplaceFrame replaceFrame)
             {
                 Thing target = replaceFrame.oldThing;
                 float progress = Mathf.Min(replaceFrame.workDone, replaceFrame.WorkToDeconstruct);
@@ -404,11 +418,40 @@ namespace Yuudong2Mod
                     }
                 }
             }
-            else if (thing is Frame frame)
+            else if (thing is Blueprint_Build || thing is Frame)
             {
-                BuildableDef built = frame.def.entityDefToBuild;
-                frame.Destroy(DestroyMode.Cancel);
-                GenConstruct.PlaceBlueprintForBuild(built, position, map, rotation, Faction.OfPlayer, stuff);
+                BuildableDef built = thing.def.entityDefToBuild;
+                var blueprint = thing as Blueprint_Build;
+                var frame = thing as Frame;
+                var source = thing.StyleSourcePrecept;
+                var style = thing.StyleDef;
+                var color = blueprint?.glowerColorOverride ?? frame?.glowerColorOverride;
+                var storage = thing as IStorageGroupMember;
+                var settings = storage?.ThingStoreSettings;
+                var group = storage?.Group;
+                if (group != null)
+                {
+                    storage.SetStorageGroup(null, removeIfEmpty: false);
+                }
+                var component = RebuildBillsComponent.For(map);
+                var bills = component?.Take(thing);
+                thing.Destroy(DestroyMode.Cancel);
+                Blueprint_Build replacement = GenConstruct.PlaceBlueprintForBuild(built, position, map, rotation, Faction.OfPlayer, stuff, source, style);
+                component?.Store(replacement, bills);
+                replacement.glowerColorOverride = color;
+                if (blueprint != null)
+                {
+                    replacement.selectedStyleDef = blueprint.selectedStyleDef;
+                    replacement.styleOverridden = blueprint.styleOverridden;
+                }
+                if (replacement is Blueprint_Storage next)
+                {
+                    if (settings != null)
+                    {
+                        next.settings.CopyFrom(settings);
+                    }
+                    next.SetStorageGroup(group);
+                }
             }
             else if (DebugSettings.godMode)
             {
@@ -524,405 +567,6 @@ namespace Yuudong2Mod
                 (temporaryStatCache?.GetValue(worker) as IDictionary)?.Remove(thing);
                 (immutableStatCache?.GetValue(worker) as IDictionary)?.Remove(thing);
             }
-        }
-    }
-
-    [StaticConstructorOnStartup]
-    public class Designator_ReplaceStuff : Designator
-    {
-        private static readonly Texture2D Icon = ContentFinder<Texture2D>.Get("UI/Designators/Paint_Top");
-        private static readonly Vector2 DragPriceDrawOffset = new Vector2(19f, 17f);
-
-        private ThingDef stuffDef = ThingDefOf.WoodLog;
-
-        public Designator_ReplaceStuff()
-        {
-            soundDragSustain = SoundDefOf.Designate_DragBuilding;
-            soundDragChanged = SoundDefOf.Designate_DragStandard_Changed;
-            soundSucceeded = SoundDefOf.Designate_PlaceBuilding;
-            defaultLabel = "Yuudong2.Replace.Label".Translate();
-            defaultDesc = "Yuudong2.Replace.Desc".Translate();
-            icon = Icon;
-        }
-
-        public override DrawStyleCategoryDef DrawStyleCategory => DrawStyleCategoryDefOf.FilledRectangle;
-
-        public override GizmoResult GizmoOnGUI(Vector2 topLeft, float maxWidth, GizmoRenderParms parms)
-        {
-            GizmoResult result = base.GizmoOnGUI(topLeft, maxWidth, parms);
-            float width = GetWidth(maxWidth);
-            Widgets.ThingIcon(new Rect(topLeft.x + width / 2f, topLeft.y, width / 2f, width / 2f), stuffDef);
-            return result;
-        }
-
-        public override void ProcessInput(Event ev)
-        {
-            if (!CheckCanInteract())
-            {
-                return;
-            }
-
-            List<FloatMenuOption> options = new List<FloatMenuOption>();
-            foreach (ThingDef stuff in Map.resourceCounter.AllCountedAmounts.Keys)
-            {
-                if (!stuff.IsStuff || (!DebugSettings.godMode && Map.listerThings.ThingsOfDef(stuff).Count == 0))
-                {
-                    continue;
-                }
-
-                ThingDef chosen = stuff;
-                options.Add(new FloatMenuOption(stuff.LabelCap, () =>
-                {
-                    base.ProcessInput(ev);
-                    Find.DesignatorManager.Select(this);
-                    stuffDef = chosen;
-                }, stuff));
-            }
-
-            if (options.Count == 0)
-            {
-                Messages.Message("NoStuffsToBuildWith".Translate(), MessageTypeDefOf.RejectInput, false);
-                return;
-            }
-
-            Find.WindowStack.Add(new FloatMenu(options) { vanishIfMouseDistant = true });
-            Find.DesignatorManager.Select(this);
-        }
-
-        public override AcceptanceReport CanDesignateCell(IntVec3 cell)
-        {
-            if (!cell.InBounds(Map))
-            {
-                return false;
-            }
-
-            return ReplaceStuffUtility.FindReplaceable(cell, Map, stuffDef) != null;
-        }
-
-        public override void DesignateSingleCell(IntVec3 cell)
-        {
-            Thing thing = ReplaceStuffUtility.FindReplaceable(cell, Map, stuffDef);
-            if (thing != null)
-            {
-                ReplaceStuffUtility.DoReplace(thing, stuffDef);
-            }
-        }
-
-        public override void DrawMouseAttachments()
-        {
-            base.DrawMouseAttachments();
-            if (ArchitectCategoryTab.InfoRect.Contains(UI.MousePositionOnUIInverted))
-            {
-                return;
-            }
-
-            int total = 0;
-            foreach (IntVec3 cell in Find.DesignatorManager.Dragger.DragCells)
-            {
-                Thing thing = ReplaceStuffUtility.FindReplaceable(cell, Map, stuffDef);
-                if (thing != null && !(thing is Frame) && !(thing is Blueprint))
-                {
-                    total += ReplaceStuffUtility.StuffCountFor(GenConstruct.BuiltDefOf(thing.def), stuffDef);
-                }
-            }
-
-            Vector2 origin = Event.current.mousePosition + DragPriceDrawOffset;
-            GUI.color = stuffDef.uiIconColor;
-            GUI.DrawTexture(new Rect(origin.x, origin.y, 27f, 27f), stuffDef.uiIcon);
-            string text = total.ToString();
-            if (Map.resourceCounter.GetCount(stuffDef) < total)
-            {
-                GUI.color = Color.red;
-                text += " (" + "NotEnoughStoredLower".Translate() + ")";
-            }
-            else
-            {
-                GUI.color = Color.white;
-            }
-
-            Text.Font = GameFont.Small;
-            Text.Anchor = TextAnchor.MiddleLeft;
-            Widgets.Label(new Rect(origin.x + 29f, origin.y, 999f, 29f), text);
-            Text.Anchor = TextAnchor.UpperLeft;
-            GUI.color = Color.white;
-        }
-
-        public override void SelectedUpdate()
-        {
-            if (ArchitectCategoryTab.InfoRect.Contains(UI.MousePositionOnUIInverted))
-            {
-                return;
-            }
-
-            IntVec3 cell = UI.MouseCell();
-            if (cell.InBounds(Map))
-            {
-                Color color = CanDesignateCell(cell).Accepted ? new Color(0.5f, 1f, 0.6f, 0.4f) : new Color(1f, 0f, 0f, 0.4f);
-                GhostDrawer.DrawGhostThing(cell, Rot4.North, stuffDef, null, color, AltitudeLayer.Blueprint);
-            }
-        }
-
-        public override void DrawPanelReadout(ref float curY, float width)
-        {
-            Widgets.InfoCardButton(width - 24f - 6f, 6f, stuffDef);
-            Text.Font = GameFont.Tiny;
-        }
-
-        public override void RenderHighlight(List<IntVec3> dragCells)
-        {
-            DesignatorUtility.RenderHighlightOverSelectableCells(this, dragCells);
-        }
-    }
-
-    // ---------- Frame의 비가상 메서드를 교체 프레임용으로 돌린다 ----------
-
-    [HarmonyPatchCategory(Features.ReplaceStuff)]
-    [HarmonyPatch(typeof(Frame), nameof(Frame.CompleteConstruction))]
-    internal static class Frame_CompleteConstruction_ReplaceStuff_Patch
-    {
-        private static bool Prefix(Frame __instance, Pawn worker)
-        {
-            if (!(__instance is ReplaceFrame frame))
-            {
-                return true;
-            }
-
-            frame.CompleteReplace(worker);
-            return false;
-        }
-    }
-
-    [HarmonyPatchCategory(Features.ReplaceStuff)]
-    [HarmonyPatch(typeof(Frame), nameof(Frame.FailConstruction))]
-    internal static class Frame_FailConstruction_ReplaceStuff_Patch
-    {
-        private static bool Prefix(Frame __instance, Pawn worker)
-        {
-            if (!(__instance is ReplaceFrame frame))
-            {
-                return true;
-            }
-
-            frame.FailReplace(worker);
-            return false;
-        }
-    }
-
-    [HarmonyPatchCategory(Features.ReplaceStuff)]
-    [HarmonyPatch(typeof(Frame), nameof(Frame.TotalMaterialCost))]
-    internal static class Frame_TotalMaterialCost_ReplaceStuff_Patch
-    {
-        private static bool Prefix(Frame __instance, ref List<ThingDefCountClass> __result)
-        {
-            if (!(__instance is ReplaceFrame frame))
-            {
-                return true;
-            }
-
-            __result = ReplaceStuffUtility.MaterialCost(frame);
-            return false;
-        }
-    }
-
-    [HarmonyPatchCategory(Features.ReplaceStuff)]
-    [HarmonyPatch(typeof(Frame), nameof(Frame.WorkToBuild), MethodType.Getter)]
-    internal static class Frame_WorkToBuild_ReplaceStuff_Patch
-    {
-        private static bool Prefix(Frame __instance, ref float __result)
-        {
-            if (!(__instance is ReplaceFrame frame))
-            {
-                return true;
-            }
-
-            __result = frame.TotalWork;
-            return false;
-        }
-    }
-
-    // 교체 프레임을 놓아도 기존 건물을 지우지 않는다.
-    [HarmonyPatchCategory(Features.ReplaceStuff)]
-    [HarmonyPatch(typeof(GenSpawn), nameof(GenSpawn.SpawningWipes))]
-    internal static class GenSpawn_SpawningWipes_ReplaceStuff_Patch
-    {
-        private static bool Prefix(BuildableDef newEntDef, BuildableDef oldEntDef, ref bool __result)
-        {
-            if (!ReplaceStuffUtility.IsReplaceFrameDef(newEntDef) && !ReplaceStuffUtility.IsReplaceFrameDef(oldEntDef))
-            {
-                return true;
-            }
-
-            __result = false;
-            return false;
-        }
-    }
-
-    // 맵을 불러올 때 건물은 SpawnBuildingAsPossible로 놓이는데, 교체 프레임과 대상 건물이 같은 칸에 있으면
-    // 먼저 놓인 쪽 때문에 다른 쪽이 환불(파괴)될 수 있다. 둘 다 판정 없이 그 자리에 놓는다.
-    [HarmonyPatchCategory(Features.ReplaceStuff)]
-    [HarmonyPatch(typeof(GenSpawn), nameof(GenSpawn.SpawnBuildingAsPossible))]
-    internal static class GenSpawn_SpawnBuildingAsPossible_ReplaceStuff_Patch
-    {
-        private static bool Prefix(Building building, Map map, bool respawningAfterLoad)
-        {
-            if (!(building is ReplaceFrame) && !ReplaceStuffUtility.IsReplaceTarget(building))
-            {
-                return true;
-            }
-
-            ReplaceStuffUtility.SpawnWithoutWipe(building, building.Position, map, building.Rotation, respawningAfterLoad);
-            return false;
-        }
-    }
-
-    // 수정: 교체 중인 건물은 해체할 수 없다. 1.7의 "막는 건물 해체" 작업(DeconstructForBlueprint)과
-    // 건설 작업의 막는 물체 처리, 해체 지정이 모두 이 판정을 거친다.
-    [HarmonyPatchCategory(Features.ReplaceStuff)]
-    [HarmonyPatch(typeof(Building), nameof(Building.DeconstructibleBy))]
-    internal static class Building_DeconstructibleBy_ReplaceStuff_Patch
-    {
-        private static void Postfix(Building __instance, ref AcceptanceReport __result)
-        {
-            if (__result.Accepted && ReplaceStuffUtility.HasReplaceFrame(__instance))
-            {
-                __result = "Yuudong2.Replace.BeingReplaced".Translate();
-            }
-        }
-    }
-
-    // 원본 Replace Stuff와 같이 교체 프레임에는 붙은 건물이 없다고 본다. 벽을 교체할 때 프레임이 사라지면서 벽등이 부서지지 않게 한다.
-    [HarmonyPatchCategory(Features.ReplaceStuff)]
-    [HarmonyPatch(typeof(GenConstruct), nameof(GenConstruct.GetAttachedBuildings))]
-    internal static class GenConstruct_GetAttachedBuildings_ReplaceStuff_Patch
-    {
-        private static bool Prefix(Thing thing, ref List<Thing> __result)
-        {
-            if (!(thing is ReplaceFrame))
-            {
-                return true;
-            }
-
-            __result = new List<Thing>();
-            return false;
-        }
-    }
-
-    // 기존 건물이 교체 작업을 막지 않는다.
-    [HarmonyPatchCategory(Features.ReplaceStuff)]
-    [HarmonyPatch(typeof(GenConstruct), nameof(GenConstruct.BlocksConstruction))]
-    internal static class GenConstruct_BlocksConstruction_ReplaceStuff_Patch
-    {
-        private static void Postfix(Thing constructible, ref bool __result)
-        {
-            if (__result && constructible is ReplaceFrame)
-            {
-                __result = false;
-            }
-        }
-    }
-
-    // 교체 프레임이 부서져도 그 자리에 새 건물 청사진을 만들지 않는다.
-    [HarmonyPatchCategory(Features.ReplaceStuff)]
-    [HarmonyPatch(typeof(ThingUtility), nameof(ThingUtility.CheckAutoRebuildOnDestroyed))]
-    internal static class ThingUtility_CheckAutoRebuildOnDestroyed_ReplaceStuff_Patch
-    {
-        private static bool Prefix(Thing thing, ref Blueprint_Build __result)
-        {
-            if (!(thing is ReplaceFrame))
-            {
-                return true;
-            }
-
-            __result = null;
-            return false;
-        }
-    }
-
-    [HarmonyPatchCategory(Features.ReplaceStuff)]
-    [HarmonyPatch(typeof(Building_WorkTable), nameof(Building_WorkTable.UsableForBillsAfterFueling))]
-    internal static class Building_WorkTable_UsableForBillsAfterFueling_ReplaceStuff_Patch
-    {
-        private static void Postfix(Building_WorkTable __instance, ref bool __result)
-        {
-            if (__result && ReplaceStuffUtility.IsBeingReplaced(__instance))
-            {
-                __result = false;
-                JobFailReason.Is("Yuudong2.Replace.BeingReplaced".Translate());
-            }
-        }
-    }
-
-    [HarmonyPatchCategory(Features.ReplaceStuff)]
-    [HarmonyPatch(typeof(Building_TurretGun), nameof(Building_TurretGun.TryStartShootSomething))]
-    internal static class Building_TurretGun_TryStartShootSomething_ReplaceStuff_Patch
-    {
-        private static bool Prefix(Building_TurretGun __instance)
-        {
-            return !ReplaceStuffUtility.IsBeingReplaced(__instance);
-        }
-    }
-
-    // ---------- 같은 건물을 다른 재질로 지으면 해체 없이 재질 교체로 바꾼다 ----------
-
-    [HarmonyPatchCategory(Features.ReplaceStuff)]
-    [HarmonyPatch(typeof(GenConstruct), nameof(GenConstruct.CanPlaceBlueprintAt_NewTemp))]
-    internal static class GenConstruct_CanPlaceBlueprintAt_ReplaceStuff_Patch
-    {
-        private static string identicalThing;
-        private static string identicalBlueprint;
-
-        private static void Postfix(ref AcceptanceReport __result, BuildableDef entDef, IntVec3 center, Rot4 rot, Map map, ThingDef stuffDef)
-        {
-            if (__result.Accepted || stuffDef == null || !entDef.MadeFromStuff || !(entDef is ThingDef))
-            {
-                return;
-            }
-
-            identicalThing = identicalThing ?? "IdenticalThingExists".Translate();
-            identicalBlueprint = identicalBlueprint ?? "IdenticalBlueprintExists".Translate();
-            if (__result.Reason != identicalThing && __result.Reason != identicalBlueprint)
-            {
-                return;
-            }
-
-            if (ReplaceStuffUtility.FindReplaceable(center, map, stuffDef, entDef, rot) != null)
-            {
-                __result = AcceptanceReport.WasAccepted;
-            }
-        }
-    }
-
-    [HarmonyPatchCategory(Features.ReplaceStuff)]
-    [HarmonyPatch(typeof(Designator_Build), nameof(Designator_Build.DesignateSingleCell))]
-    internal static class Designator_Build_DesignateSingleCell_ReplaceStuff_Patch
-    {
-        private static bool Prefix(Designator_Build __instance, IntVec3 c, BuildableDef ___entDef, ref Rot4 ___placingRot)
-        {
-            if (!(___entDef is ThingDef thingDef) || !thingDef.MadeFromStuff || DebugSettings.godMode)
-            {
-                return true;
-            }
-
-            ThingDef stuff = __instance.StuffDef;
-            if (stuff == null || ___entDef.GetStatValueAbstract(StatDefOf.WorkToBuild, stuff) == 0f)
-            {
-                return true;
-            }
-
-            Rot4 rotation = ___placingRot;
-            if (typeof(Building_Door).IsAssignableFrom(thingDef.thingClass))
-            {
-                rotation = DoorUtility.DoorRotationAt(c, __instance.Map, thingDef.building.preferConnectingToFences);
-            }
-
-            Thing replaceable = ReplaceStuffUtility.FindReplaceable(c, __instance.Map, stuff, ___entDef, rotation);
-            if (replaceable == null)
-            {
-                return true;
-            }
-
-            ReplaceStuffUtility.DoReplace(replaceable, stuff);
-            return false;
         }
     }
 }

@@ -44,6 +44,7 @@ namespace GeneRipper
         private static readonly Texture2D CancelIcon = ContentFinder<Texture2D>.Get("UI/Designators/Cancel");
 
         private int ticksRemaining;
+        private int totalExtractionTicks;
         private GeneDef selectedGene;
 
         [Unsaved]
@@ -163,7 +164,7 @@ namespace GeneRipper
             MoteProgressBar mote = ((SubEffecter_ProgressBar)progressBar.children[0]).mote;
             if (mote != null)
             {
-                mote.progress = 1f - Mathf.Clamp01((float)ticksRemaining / ExtractionTicks);
+                mote.progress = 1f - Mathf.Clamp01((float)ticksRemaining / totalExtractionTicks);
                 mote.offsetZ = -0.8f;
             }
         }
@@ -225,7 +226,8 @@ namespace GeneRipper
             if (innerContainer.TryAddOrTransfer(pawn))
             {
                 startTick = Find.TickManager.TicksGame;
-                ticksRemaining = ExtractionTicks;
+                totalExtractionTicks = ExtractionTicks;
+                ticksRemaining = totalExtractionTicks;
             }
 
             if (wasSelected)
@@ -247,12 +249,19 @@ namespace GeneRipper
             }));
         }
 
-        private void Reset()
+        private void ClearExtraction()
         {
+            totalExtractionTicks = 0;
+            ticksRemaining = 0;
             startTick = -1;
             selectedPawn = null;
             selectedGene = null;
             sustainerWorking = null;
+        }
+
+        private void Reset()
+        {
+            ClearExtraction();
             innerContainer.TryDropAll(DropCell, Map, ThingPlaceMode.Near);
         }
 
@@ -262,13 +271,10 @@ namespace GeneRipper
             Pawn pawn = ContainedPawn;
             if (pawn != null)
             {
-                int elapsed = ExtractionTicks - ticksRemaining;
-                if (Rand.Range(0f, ExtractionTicks) < elapsed)
+                int elapsed = Mathf.Max(0, totalExtractionTicks - ticksRemaining);
+                if (Rand.Range(0f, totalExtractionTicks) < elapsed)
                 {
-                    startTick = -1;
-                    selectedPawn = null;
-                    selectedGene = null;
-                    sustainerWorking = null;
+                    ClearExtraction();
                     KillOccupant(pawn);
                     return;
                 }
@@ -290,14 +296,17 @@ namespace GeneRipper
                 return;
             }
 
-            startTick = -1;
-            selectedPawn = null;
-            selectedGene = null;
-            sustainerWorking = null;
-
             Genepack genepack = (Genepack)ThingMaker.MakeThing(ThingDefOf.Genepack);
             genepack.Initialize(new List<GeneDef> { gene });
-            GenPlace.TryPlaceThing(genepack, DropCell, Map, ThingPlaceMode.Near);
+            if (!GenPlace.TryPlaceThing(genepack, DropCell, Map, ThingPlaceMode.Near))
+            {
+                // 배출 공간을 찾지 못한 경우 탑승자를 희생시키지 않는다.
+                genepack.Destroy();
+                Reset();
+                return;
+            }
+
+            ClearExtraction();
             KillOccupant(pawn);
             Messages.Message("GeneExtractionComplete".Translate(pawn.Named("PAWN")) + ": " + gene.label.CapitalizeFirst(), new LookTargets(pawn, genepack), MessageTypeDefOf.PositiveEvent);
         }
@@ -509,7 +518,13 @@ namespace GeneRipper
         {
             base.ExposeData();
             Scribe_Values.Look(ref ticksRemaining, "ticksRemaining", 0);
+            Scribe_Values.Look(ref totalExtractionTicks, "totalExtractionTicks", 0);
             Scribe_Defs.Look(ref selectedGene, "selectedGene");
+            if (Scribe.mode == LoadSaveMode.PostLoadInit && Working)
+            {
+                // 예전 저장에는 남은 시간만 있다. 설정이 짧아졌어도 음수 진행률이 되지 않게 한다.
+                totalExtractionTicks = Mathf.Max(ticksRemaining, totalExtractionTicks > 0 ? totalExtractionTicks : ExtractionTicks);
+            }
         }
     }
 
