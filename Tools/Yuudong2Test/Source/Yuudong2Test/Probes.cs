@@ -74,6 +74,7 @@ namespace Yuudong2Test
             ("workbench link", WorkbenchLinkProbe),
             ("ingredient batch", IngredientBatchProbe),
             ("bill tools", BillToolsProbe),
+            ("faction tech", FactionTechProbe),
             // 맵을 바꾸므로 항상 마지막에 둔다.
             ("gravship replace stuff", GravshipReplace),
         };
@@ -3694,6 +3695,72 @@ namespace Yuudong2Test
                     if (!thing.Destroyed)
                     {
                         thing.Destroy();
+                    }
+                }
+            }
+
+            sb.AppendLine(bad == 0 ? "PASS" : $"FAIL: {bad}");
+        }
+
+        // 세력 기술 상승: 재산 최고점에 맞는 기술 수준, 우주 맵 습격 도착 방식, 낮은 기술 세력 폰의 장비 교체를 본다.
+        private static void FactionTechProbe(StringBuilder sb)
+        {
+            int bad = 0;
+            void Check(bool ok, string text)
+            {
+                bad += ok ? 0 : 1;
+                sb.AppendLine($"{(ok ? "ok  " : "FAIL")} {text}");
+            }
+
+            if (!Yuudong2Mod.Yuudong2Mod.AppliedFeatures.Contains(Features.FactionTechScaling))
+            {
+                sb.AppendLine("skipped: feature not applied");
+                return;
+            }
+
+            var comp = Current.Game.GetComponent<GameComponent_FactionTechScaling>();
+            Check(comp != null, "game component exists");
+            comp.Refresh(announce: false);
+            float wealth = FactionTechScalingUtility.CurrentWealth();
+            TechLevel tier = FactionTechScalingUtility.TierFor(comp.PeakWealth);
+            Check(comp.PeakWealth >= wealth - 1f, $"peak wealth {comp.PeakWealth:N0} (now {wealth:N0}) -> tier {tier}");
+            Check(FactionTechScalingUtility.TierFor(999999f) == TechLevel.Undefined && FactionTechScalingUtility.TierFor(1000000f) == TechLevel.Medieval && FactionTechScalingUtility.TierFor(2000000f) == TechLevel.Industrial && FactionTechScalingUtility.TierFor(3500000f) == TechLevel.Spacer, "steps: 1M medieval, 2M industrial, 3.5M spacer");
+
+            List<Faction> humans = Find.FactionManager.AllFactionsListForReading.Where(f => !f.IsPlayer && f.def.humanlikeFaction).ToList();
+            List<Faction> low = humans.Where(f => f.def.techLevel < tier).ToList();
+            Check(tier == TechLevel.Undefined || low.Count == 0, $"every human faction is at least {tier}: {string.Join(", ", humans.Select(f => $"{f.def.defName} {FactionTechScalingUtility.OriginalTech(f.def)}->{f.def.techLevel}"))}");
+
+            Map map = Find.CurrentMap ?? Find.AnyPlayerHomeMap;
+            Faction medieval = humans.FirstOrDefault(f => FactionTechScalingUtility.OriginalTech(f.def) <= TechLevel.Medieval && f.HostileTo(Faction.OfPlayer));
+            if (medieval != null && tier >= TechLevel.Industrial)
+            {
+                IncidentParms parms = new IncidentParms { target = map, faction = medieval, points = 5000f, raidStrategy = RaidStrategyDefOf.ImmediateAttack };
+                List<string> modes = DefDatabase<PawnsArrivalModeDef>.AllDefsListForReading.Where(d => d.Worker.CanUseWith(parms)).Select(d => d.defName).ToList();
+                Check(modes.Count > 0, $"raid by {medieval.Name} (originally {FactionTechScalingUtility.OriginalTech(medieval.def)}) can arrive on {map.Biome?.defName}: {string.Join(", ", modes)}");
+            }
+
+            Faction tribe = humans.FirstOrDefault(f => FactionTechScalingUtility.OriginalTech(f.def) == TechLevel.Neolithic);
+            if (tribe != null && tier > TechLevel.Neolithic)
+            {
+                foreach (string kindName in new[] { "Tribal_Archer", "Tribal_Warrior" })
+                {
+                    PawnKindDef kind = DefDatabase<PawnKindDef>.GetNamedSilentFail(kindName);
+                    if (kind == null)
+                    {
+                        continue;
+                    }
+                    Pawn pawn = PawnGenerator.GeneratePawn(new PawnGenerationRequest(kind, tribe, PawnGenerationContext.NonPlayer, forceGenerateNewPawn: true));
+                    try
+                    {
+                        ThingWithComps weapon = pawn.equipment?.Primary;
+                        bool rangedKind = kindName == "Tribal_Archer";
+                        Check(pawn.kindDef == kind && weapon != null && weapon.def.techLevel > TechLevel.Neolithic && weapon.def.IsRangedWeapon == rangedKind,
+                            $"{kindName} of {tribe.Name} keeps its kind ({pawn.kindDef.defName}) and gets {weapon?.def.defName ?? "no weapon"} ({weapon?.def.techLevel}), apparel: {string.Join(", ", pawn.apparel?.WornApparel.Select(a => a.def.defName) ?? Enumerable.Empty<string>())}");
+                    }
+                    finally
+                    {
+                        pawn.Destroy();
+                        Find.WorldPawns.RemoveAndDiscardPawnViaGC(pawn);
                     }
                 }
             }

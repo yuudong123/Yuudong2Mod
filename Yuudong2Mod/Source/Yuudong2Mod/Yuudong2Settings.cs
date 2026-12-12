@@ -80,6 +80,7 @@ namespace Yuudong2Mod
         public const string IngredientBatch = "IngredientBatch";
         public const string SettlementConquest = "SettlementConquest";
         public const string EnemyBaseScaling = "EnemyBaseScaling";
+        public const string FactionTechScaling = "FactionTechScaling";
         public const string UnlimitedThreatScale = "UnlimitedThreatScale";
         public const string ShuttleTraders = "ShuttleTraders";
         public const string SpaceQuests = "SpaceQuests";
@@ -130,7 +131,7 @@ namespace Yuudong2Mod
             new FeatureGroup("Interface", MessagePlacement, HealthCardSorting, DamageIndicators, LetterStackCleaner, SmartSpeed, TpsDisplay, SaveHotkey, DragSelect, GeneAssistant, TechprintTradeHighlight, OrderTools, NoBeaconAlert),
             new FeatureGroup("Pawn", HairUnderHats, HiddenBionicEyes, EquipmentDurability, QualityDurability, WeaponPair, CloseThreatFirst, EndlessGrowth, NoGrowthNickname, RpgLevelUp, BirthAgeByLifespan, CalmMoveSpeed, BetterHearing, SleepLimits, ImplantsOnAddedParts, NoEmpBrainShock, PolicyWeapons),
             new FeatureGroup("Ideology", AllSpecialistsCanWork, RolesUntiedToMemes, NoIdeologyLimits, AutoCastSpecialistCommands, FasterBiosculpter),
-            new FeatureGroup("Trade", CaravanArrivalSpot, ShuttleTraders, SpaceQuests, TradeShipDropSpot, MapWideTradeBeacon, TradeStockBoost, UraniumStock, OrbitalTraderFrequency, InsultFaction, EmpireGoodwillFix, UnlimitedThreatScale, EnemyBaseScaling, RealRuinsBases, EnemyGravship, FactionWar, SettlementConquest, NoFactionLimit),
+            new FeatureGroup("Trade", CaravanArrivalSpot, ShuttleTraders, SpaceQuests, TradeShipDropSpot, MapWideTradeBeacon, TradeStockBoost, UraniumStock, OrbitalTraderFrequency, InsultFaction, EmpireGoodwillFix, UnlimitedThreatScale, EnemyBaseScaling, FactionTechScaling, RealRuinsBases, EnemyGravship, FactionWar, SettlementConquest, NoFactionLimit),
             new FeatureGroup("Performance", WorldPawnSleep, FastTickInterval, FastMoodThoughts, IdleMissingParts, PlantSwayPerFrame, IdleIceChecks, DoorReachabilityCache),
             new FeatureGroup("Compatibility", EpoeAiCore, DragonianGenes, DragonianHealing, DragonianMix, GloomyFurnitureFix, RatkinDrawScaleFix, RatkinShieldAnyWeapon, PulseMinigunShieldBreak, RatkinShieldLowShield),
         };

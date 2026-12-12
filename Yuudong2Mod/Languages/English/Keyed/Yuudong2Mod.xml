@@ -378,6 +378,9 @@ On automatic, the melee weapon is drawn when an enemy is adjacent and the ranged
   <Yuudong2.WeaponRepair.ReportUndressing>Putting weapons down at the bench.</Yuudong2.WeaponRepair.ReportUndressing>
   <Yuudong2.WeaponRepair.ReportRepairing>Repairing weapons.</Yuudong2.WeaponRepair.ReportRepairing>
   <Yuudong2.WeaponRepair.ReportDressing>Picking up the repaired weapons.</Yuudong2.WeaponRepair.ReportDressing>
+  <Yuudong2.Feature.FactionTechScaling>Faction tech follows your wealth</Yuudong2.Feature.FactionTechScaling>
+  <Yuudong2.Feature.FactionTechScaling.Desc>Every other human faction's tech level rises with your colony's highest wealth so far: medieval at 1 million, industrial at 2 million, spacer at 3.5 million. Factions that start higher stay where they are. A higher tech level opens drop pods and other arrival methods, and newly made pawns get the weapons, apparel and implants of a pawn kind with the same role and similar combat power at that tech level. Their name, looks, race and backstory stay the same.</Yuudong2.Feature.FactionTechScaling.Desc>
+  <Yuudong2.FactionTechScaling.Raised>Your wealth reached {1}. Every faction now has at least {0} technology.</Yuudong2.FactionTechScaling.Raised>
   <Yuudong2.Feature.EnemyBaseScaling>Stronger enemy bases</Yuudong2.Feature.EnemyBaseScaling>
   <Yuudong2.Feature.EnemyBaseScaling.Desc>Defenders of other factions' settlements get the same points as a raid on your colony (threat scale included), and the base grows to match. Vanilla always uses 1150-1600 points.</Yuudong2.Feature.EnemyBaseScaling.Desc>
   <Yuudong2.Feature.RealRuinsBases>Player-made enemy bases (Real Ruins)</Yuudong2.Feature.RealRuinsBases>

@@ -56,6 +56,11 @@ namespace Yuudong2Test
 
         private static void OnError(string text)
         {
+            // 바닐라 데이터에 아이용 옷 텍스처가 없는 경우(예: Vacsuit_Child). 모드와 상관없는 잡음이라 세지 않는다.
+            if (text.StartsWith("Failed to find any textures at Things/Pawn/Humanlike/Apparel/") && text.Contains("_Child"))
+            {
+                return;
+            }
             (ticking ? TickErrors : LoadErrors).Add(text);
         }
 
