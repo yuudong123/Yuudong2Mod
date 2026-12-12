@@ -470,7 +470,9 @@ namespace Yuudong2Mod
                 return false;
             }
 
-            if (!(parms.target is Map map) || !map.IsPlayerHome || parms.quest != null || parms.raidArrivalMode != null || parms.raidStrategy != null || parms.pawnGroups != null)
+            // 바로 공격으로 정해 둔 습격(통신기 모욕 습격 등)도 중력선으로 올 수 있다. 중력선 습격도 착륙한 뒤 바로 공격한다.
+            if (!(parms.target is Map map) || !map.IsPlayerHome || parms.quest != null || parms.raidArrivalMode != null || parms.pawnGroups != null
+                || (parms.raidStrategy != null && parms.raidStrategy != RaidStrategyDefOf.ImmediateAttack))
             {
                 return false;
             }

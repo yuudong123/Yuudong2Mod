@@ -75,6 +75,7 @@ namespace Yuudong2Test
             ("ingredient batch", IngredientBatchProbe),
             ("bill tools", BillToolsProbe),
             ("faction tech", FactionTechProbe),
+            ("space raids", SpaceRaidsProbe),
             // 맵을 바꾸므로 항상 마지막에 둔다.
             ("gravship replace stuff", GravshipReplace),
         };
@@ -2621,7 +2622,8 @@ namespace Yuudong2Test
 
             Map map = Find.AnyPlayerHomeMap;
             Pawn pawn = map?.mapPawns.FreeColonistsSpawned.FirstOrDefault(p => !p.Downed && !p.Drafted && !p.WorkTagIsDisabled(WorkTags.Violent)
-                && WeaponPairUtility.Stowed(p, true) == null && WeaponPairUtility.Stowed(p, false) == null);
+                && WeaponPairUtility.Stowed(p, true) == null && WeaponPairUtility.Stowed(p, false) == null
+                && GameComponent_WeaponPair.Instance.AutoSidearmAllowed(p) && WeaponPairUtility.ModeOf(p) == WeaponPairMode.Auto);
             ThingDef rifleDef = DefDatabase<ThingDef>.GetNamedSilentFail("Gun_BoltActionRifle");
             ThingDef swordDef = DefDatabase<ThingDef>.GetNamedSilentFail("MeleeWeapon_LongSword");
             if (pawn == null || rifleDef == null || swordDef == null)
@@ -2657,6 +2659,7 @@ namespace Yuudong2Test
             bool canShoot = !pawn.WorkTagIsDisabled(WorkTags.Shooting) && !pawn.story.traits.HasTrait(TraitDefOf.Brawler);
             GameComponent_WeaponPair.Instance.SearchSidearmNow(pawn);
             Job fetch = WeaponPairUtility.AutoArmJob(pawn);
+            sb.AppendLine($"info: {pawn.LabelShort} repairing weapons {ApparelRepairUtility.IsRepairingWeapons(pawn)}, auto allowed {GameComponent_WeaponPair.Instance.AutoSidearmAllowed(pawn)}, search due {GameComponent_WeaponPair.Instance.SidearmSearchDue(pawn, Find.TickManager.TicksGame)}, mode {WeaponPairUtility.ModeOf(pawn)}, mental {pawn.InMentalState}, manipulation {pawn.health.capacities.CapableOf(PawnCapacityDefOf.Manipulation)}, lodger {pawn.IsQuestLodger()}");
             Check(canShoot ? fetch != null && fetch.def == JobDefOf.Equip && fetch.targetA.Thing.def.IsRangedWeapon : fetch == null,
                 $"holding only a sword: {(canShoot ? "goes to equip a ranged weapon" : "cannot shoot, fetches nothing")} ({fetch?.targetA.Thing?.LabelShort ?? "no job"})");
             Check(WeaponPairUtility.AutoArmJob(pawn) == null, "does not search again right away");
@@ -3765,6 +3768,81 @@ namespace Yuudong2Test
                 }
             }
 
+            sb.AppendLine(bad == 0 ? "PASS" : $"FAIL: {bad}");
+        }
+
+        // 우주 정착지 습격 진단: 큰 위협 사건이 일어날 수 있는지, 세력마다 습격할 수 있는지, 중력선 습격으로 바뀔 수 있는지 본다. 판정만 하고 실행하지 않는다.
+        private static void SpaceRaidsProbe(StringBuilder sb)
+        {
+            int bad = 0;
+            void Check(bool ok, string text)
+            {
+                bad += ok ? 0 : 1;
+                sb.AppendLine($"{(ok ? "ok  " : "FAIL")} {text}");
+            }
+
+            bool open = Yuudong2Mod.Yuudong2Mod.AppliedFeatures.Contains(Features.SpaceRaids);
+            foreach (Map map in Find.Maps.Where(m => m.IsPlayerHome))
+            {
+                sb.AppendLine($"map {map} layer {map.Tile.LayerDef?.defName} biome {map.Biome?.defName} wealth {map.wealthWatcher.WealthTotal:N0}");
+                IncidentParms parms = StorytellerUtility.DefaultParmsNow(IncidentCategoryDefOf.ThreatBig, map);
+                sb.AppendLine($"info: default threat points {parms.points:N0}, days since settle {GenDate.DaysPassedSinceSettle}");
+                foreach (IncidentDef def in DefDatabase<IncidentDef>.AllDefsListForReading.Where(d => d.category == IncidentCategoryDefOf.ThreatBig))
+                {
+                    IncidentParms p = StorytellerUtility.DefaultParmsNow(def.category, map);
+                    bool can = false;
+                    try { can = def.Worker.CanFireNow(p); } catch (Exception e) { sb.AppendLine($"  {def.defName} threw {e.GetType().Name}"); }
+                    sb.AppendLine($"  ThreatBig {def.defName}: can fire {can}, target tags ok {def.TargetAllowed(map)}");
+                }
+
+                var raid = (IncidentWorker_RaidEnemy)IncidentDefOf.RaidEnemy.Worker;
+                int sources = 0;
+                bool digs = false;
+                foreach (Faction f in Find.FactionManager.AllFactionsListForReading.Where(f => !f.IsPlayer && f.HostileTo(Faction.OfPlayer) && !f.def.hidden))
+                {
+                    IncidentParms p = StorytellerUtility.DefaultParmsNow(IncidentCategoryDefOf.ThreatBig, map);
+                    bool source = raid.FactionCanBeGroupSource(f, p);
+                    p.faction = f;
+                    List<string> strategies = DefDatabase<RaidStrategyDef>.AllDefsListForReading.Where(st => st.Worker.CanUseWith(p, PawnGroupKindDefOf.Combat)).Select(st => st.defName).ToList();
+                    if (source && f.def.techLevel >= TechLevel.Industrial)
+                    {
+                        sources++;
+                    }
+                    digs |= SpaceRaidsUtility.InSpace(map) && strategies.Any(st => st.Contains("Sapper") || st.Contains("Breach") || st == "Siege");
+                    p.raidStrategy = RaidStrategyDefOf.ImmediateAttack;
+                    List<string> modes = DefDatabase<PawnsArrivalModeDef>.AllDefsListForReading.Where(d => d.Worker.CanUseWith(p)).Select(d => d.defName).ToList();
+                    sb.AppendLine($"  faction {f.Name} ({f.def.defName}, tech {f.def.techLevel}, earliest raid day {f.def.earliestRaidDays}, deactivated {f.deactivated}): group source {source}; strategies [{string.Join(",", strategies)}]; arrival with ImmediateAttack [{string.Join(",", modes)}]; can make group {PawnGroupMakerUtility.CanGenerateAnyNormalGroup(f, parms.points)}");
+                }
+
+                if (open && SpaceRaidsUtility.InSpace(map))
+                {
+                    Check(sources > 0, $"hostile industrial+ human factions that can raid this space map: {sources}");
+                    Check(!digs, "no sapper, breach or siege strategy in space");
+                    Faction insulted = Find.FactionManager.AllFactionsListForReading.FirstOrDefault(f => !f.IsPlayer && f.def.humanlikeFaction && f.HostileTo(Faction.OfPlayer) && f.def.techLevel >= TechLevel.Industrial);
+                    if (insulted != null)
+                    {
+                        IncidentParms ip;
+                        bool dropPod;
+                        int tries = 0;
+                        do
+                        {
+                            ip = InsultFactionUtility.MakeRaidParms(map, insulted, out int _, out dropPod);
+                        }
+                        while (dropPod && ++tries < 50);
+                        Check(EnemyGravshipUtility.Eligible(raid, ip), $"insult raid by {insulted.Name} can become a gravship raid (strategy {ip.raidStrategy?.defName}, arrival {ip.raidArrivalMode?.defName ?? "free"})");
+                    }
+                }
+
+                IncidentParms g = StorytellerUtility.DefaultParmsNow(IncidentCategoryDefOf.ThreatBig, map);
+                bool eligible = EnemyGravshipUtility.Eligible(raid, g);
+                sb.AppendLine($"info: gravship raid eligible {eligible}, library ready {ShipLibrary.Ready}, files {ShipLibrary.Count}, chance {Yuudong2Settings.Current.enemyGravshipChance}%");
+                if (eligible)
+                {
+                    var watch = System.Diagnostics.Stopwatch.StartNew();
+                    bool planned = EnemyGravshipUtility.TryPlan(map, g.points, out ShipDesign design, out IntVec3 root);
+                    sb.AppendLine($"info: plan at {g.points:N0} points (aims at {EnemyGravshipUtility.TargetCells(g.points)} cells): {planned} -> {design?.source} {design?.cells.Count} cells at {root} in {watch.ElapsedMilliseconds} ms; report {EnemyGravshipUtility.lastReport}");
+                }
+            }
             sb.AppendLine(bad == 0 ? "PASS" : $"FAIL: {bad}");
         }
 

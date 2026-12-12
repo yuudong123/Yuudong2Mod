@@ -381,6 +381,8 @@
   <Yuudong2.Feature.FactionTechScaling>재산에 따라 세력 기술 상승</Yuudong2.Feature.FactionTechScaling>
   <Yuudong2.Feature.FactionTechScaling.Desc>다른 사람 세력의 기술 수준이 지금까지의 최고 재산을 따라 오릅니다. 100만에 중세, 200만에 산업, 350만에 우주 수준이 됩니다. 원래 더 높은 세력은 그대로입니다. 기술 수준이 오르면 드롭포드 같은 도착 방식을 쓸 수 있고, 새로 만들어지는 폰은 그 기술 수준에서 역할이 같고 전투력이 비슷한 폰 종류의 무기, 옷, 이식물을 갖습니다. 이름, 외형, 종족, 배경은 그대로입니다.</Yuudong2.Feature.FactionTechScaling.Desc>
   <Yuudong2.FactionTechScaling.Raised>재산이 {1}에 이르렀습니다. 이제 모든 세력의 기술 수준이 최소 {0}입니다.</Yuudong2.FactionTechScaling.Raised>
+  <Yuudong2.Feature.SpaceRaids>우주 정착지 습격</Yuudong2.Feature.SpaceRaids>
+  <Yuudong2.Feature.SpaceRaids.Desc>오디세이 바닐라에서는 기계족, 제국, 상인 길드, 약탈자만 궤도에 올 수 있어서 해적, 부족, 무법자는 우주 정착지를 습격하지 않습니다. 이 기능을 켜면 드롭 포드를 쓸 수 있는(산업 이상) 모든 적대 사람 세력이 드롭 포드나 중력선 착륙으로 습격합니다. 우주에서는 공병, 벽 부수기, 포위 전략을 쓰지 않고 내려서 바로 공격합니다.</Yuudong2.Feature.SpaceRaids.Desc>
   <Yuudong2.Feature.EnemyBaseScaling>적 기지 강화</Yuudong2.Feature.EnemyBaseScaling>
   <Yuudong2.Feature.EnemyBaseScaling.Desc>다른 세력 정착지의 방어 병력을 내 정착지에 오는 습격과 같은 포인트(난이도 위협 배율 포함)로 맞추고, 그만큼 기지도 넓힙니다. 바닐라는 내 수준과 상관없이 1150~1600 포인트로 고정입니다.</Yuudong2.Feature.EnemyBaseScaling.Desc>
   <Yuudong2.Feature.RealRuinsBases>남이 만든 기지 (Real Ruins)</Yuudong2.Feature.RealRuinsBases>
