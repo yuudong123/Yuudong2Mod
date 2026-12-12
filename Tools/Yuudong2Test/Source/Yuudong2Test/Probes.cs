@@ -241,6 +241,8 @@ namespace Yuudong2Test
                     if (pawn.carryTracker?.CarriedThing != null)
                     {
                         pawn.carryTracker.TryDropCarriedThing(pawn.Position, ThingPlaceMode.Near, out Thing _);
+                        // 하던 일도 끝낸다. 남겨 두면 빈손으로 나르기를 이어 가다 바닐라가 "들고 있는 게 없다" 오류를 낸다.
+                        pawn.jobs?.EndCurrentJob(Verse.AI.JobCondition.InterruptForced);
                     }
                 }
 
@@ -2059,6 +2061,18 @@ namespace Yuudong2Test
             }
 
             // 저각 보호막 팩이 펼친 보호막은 세력이 없다. 원 안에 누가 있는지에 따라 깬다.
+            string bystanders = "";
+            void CheckAlone(bool ok, string text)
+            {
+                if (bystanders.Length > 0)
+                {
+                    sb.AppendLine($"info: skipped, pawns of the save stood inside the shield ({bystanders}): {text}");
+                }
+                else
+                {
+                    Check(ok, text);
+                }
+            }
             string Factionless(Pawn inside)
             {
                 if (inside != null)
@@ -2066,6 +2080,9 @@ namespace Yuudong2Test
                     GenSpawn.Spawn(inside, spot + IntVec3.North, map);
                 }
                 bool blocked = Shoot(PulseMinigunShieldBreakUtility.Bullet, out Thing shield, out CompProjectileInterceptor comp, factionless: true);
+                // 세이브의 다른 폰(지나가던 정착민, 남아 있던 적 등)이 원 안에 들어와 있으면 결과가 달라지므로 따로 적는다.
+                float radius = comp.Props.radius;
+                bystanders = string.Join(", ", map.mapPawns.AllPawnsSpawned.Where(p => p != shooter && p != inside && p.Faction != null && p.Position.DistanceTo(spot) <= radius).Select(p => $"{p.LabelShort} ({(p.HostileTo(shooter) ? "hostile" : "friendly")})"));
                 string result = $"blocked {blocked}, active {comp.Active}";
                 if (!shield.Destroyed)
                 {
@@ -2079,12 +2096,12 @@ namespace Yuudong2Test
             }
             Pawn ally = PawnGenerator.GeneratePawn(new PawnGenerationRequest(PawnKindDefOf.Colonist, Faction.OfPlayer, forceGenerateNewPawn: true));
             string withAlly = Factionless(ally);
-            Check(withAlly == "blocked True, active True", $"own pulse round through a pack shield with a colonist inside: stopped as vanilla, shield stays up ({withAlly})");
+            CheckAlone(withAlly == "blocked True, active True", $"own pulse round through a pack shield with a colonist inside: stopped as vanilla, shield stays up ({withAlly})");
             string empty = Factionless(null);
-            Check(empty == "blocked True, active True", $"own pulse round through an empty pack shield: shield stays up ({empty})");
+            CheckAlone(empty == "blocked True, active True", $"own pulse round through an empty pack shield: shield stays up ({empty})");
             Pawn foe = PawnGenerator.GeneratePawn(new PawnGenerationRequest(PawnKindDefOf.Villager, enemy, forceGenerateNewPawn: true));
             string withFoe = Factionless(foe);
-            Check(withFoe == "blocked True, active False", $"pulse round into a pack shield an enemy hides behind: disarmed ({withFoe})");
+            CheckAlone(withFoe == "blocked True, active False", $"pulse round into a pack shield an enemy hides behind: disarmed ({withFoe})");
             sb.AppendLine(bad == 0 ? "PASS" : $"FAIL: {bad}");
         }
 
@@ -4046,6 +4063,8 @@ namespace Yuudong2Test
                         if (pawn.carryTracker?.CarriedThing != null)
                         {
                             pawn.carryTracker.TryDropCarriedThing(pawn.Position, ThingPlaceMode.Near, out Thing _);
+                            // 하던 일도 끝낸다. 남겨 두면 빈손으로 나르기를 이어 가다 바닐라가 "들고 있는 게 없다" 오류를 낸다.
+                            pawn.jobs?.EndCurrentJob(Verse.AI.JobCondition.InterruptForced);
                         }
                     }
 

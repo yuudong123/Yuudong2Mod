@@ -56,13 +56,46 @@ namespace Yuudong2Test
 
         private static void OnError(string text)
         {
-            // 바닐라 데이터에 아이용 옷 텍스처가 없는 경우(예: Vacsuit_Child). 모드와 상관없는 잡음이라 세지 않는다.
-            if (text.StartsWith("Failed to find any textures at Things/Pawn/Humanlike/Apparel/") && text.Contains("_Child"))
+            // 바닐라 데이터에 아이·아기용 옷 텍스처가 없는 경우(예: Vacsuit_Child, Duster_Baby). 모드와 상관없는 잡음이라 세지 않는다.
+            if (text.StartsWith("Failed to find any textures at Things/Pawn/Humanlike/Apparel/") && (text.Contains("_Child") || text.Contains("_Baby")))
             {
                 return;
             }
             (ticking ? TickErrors : LoadErrors).Add(text);
+            if (text.Contains("is not hauling anything"))
+            {
+                DescribeHauler(text);
+            }
         }
+
+        // "들고 있는 게 없다" 오류를 낸 폰의 일과 단계, 소지품을 기록한다.
+        private static void DescribeHauler(string text)
+        {
+            try
+            {
+                foreach (Map map in Find.Maps)
+                {
+                    foreach (Pawn pawn in map.mapPawns.AllPawnsSpawned)
+                    {
+                        if (!text.StartsWith(pawn.LabelShort + " "))
+                        {
+                            continue;
+                        }
+                        Verse.AI.Job job = pawn.CurJob;
+                        Verse.AI.JobDriver driver = pawn.jobs?.curDriver;
+                        var toils = HarmonyLib.Traverse.Create(driver).Field("toils").GetValue<List<Verse.AI.Toil>>();
+                        string names = toils == null ? "?" : string.Join(",", toils.Select((t, i) => i + ":" + t.debugName));
+                        HaulerNotes.Add($"{pawn.LabelShort}: job {job} driver {driver?.GetType().Name} toil {driver?.CurToilIndex} [{names}] A {job?.targetA} B {job?.targetB} C {job?.targetC} queueA {job?.targetQueueA?.Count} queueB {(job?.targetQueueB == null ? "-" : string.Join("/", job.targetQueueB.Select(t => t.Thing?.ToString() ?? t.ToString())))} count {job?.count} bill {job?.bill?.LabelCap} carried {pawn.carryTracker?.CarriedThing} inventory {string.Join(",", pawn.inventory.innerContainer.Select(t => t.ToString()))}");
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                HaulerNotes.Add("describe failed: " + e.Message);
+            }
+        }
+
+        public static readonly List<string> HaulerNotes = new List<string>();
 
         private static void OnWarning(string text)
         {
@@ -187,6 +220,11 @@ namespace Yuudong2Test
                     Section(sb, "errors during " + name, TestRunner.TickErrors.Skip(before).ToList());
 
                 sb.AppendLine();
+            }
+
+            if (TestRunner.HaulerNotes.Count > 0)
+            {
+                Section(sb, "hauler notes", TestRunner.HaulerNotes);
             }
 
             string path = TestRunner.ReportPath;
