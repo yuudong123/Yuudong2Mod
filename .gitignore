@@ -2,10 +2,6 @@ Yuudong2Mod/Source/**/bin/
 Yuudong2Mod/Source/**/obj/
 
 # ---- Not published: third-party originals (code and assets taken verbatim from other authors' mods) ----
-# Better Workbench Management (Falconne) - original source
-Yuudong2Mod/Source/Yuudong2Mod/BetterWorkbench/
-Yuudong2Mod/Languages/*/Keyed/BetterWorkbench.xml
-Yuudong2Mod/Languages/*/DefInjected/BillRepeatModeDef/BetterWorkbench_BillRepeatModeDefs.xml
 # DragonianMix (kalospacer) - original source and content
 Yuudong2Mod/Source/Yuudong2Mod/DragonianMix/
 Yuudong2Mod/DragonianMix/

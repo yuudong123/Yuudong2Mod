@@ -77,6 +77,7 @@ namespace Yuudong2Mod
         public const string IngredientPlaceFix = "IngredientPlaceFix";
         public const string LitterDecay = "LitterDecay";
         public const string MultiHaul = "MultiHaul";
+        public const string IngredientBatch = "IngredientBatch";
         public const string SettlementConquest = "SettlementConquest";
         public const string EnemyBaseScaling = "EnemyBaseScaling";
         public const string UnlimitedThreatScale = "UnlimitedThreatScale";
@@ -87,7 +88,7 @@ namespace Yuudong2Mod
         public const string FactionWar = "FactionWar";
         public const string NoFactionLimit = "NoFactionLimit";
         public const string RealisticRooms = "RealisticRooms";
-        public const string BetterWorkbench = "BetterWorkbench";
+        public const string BillTools = "BillTools";
         public const string GeneRipper = "GeneRipper";
         public const string MultiReinstall = "MultiReinstall";
         public const string MultiCopy = "MultiCopy";
@@ -125,7 +126,7 @@ namespace Yuudong2Mod
         public static readonly FeatureGroup[] Groups =
         {
             new FeatureGroup("Romance", AlwaysAcceptProposal, NoBreakup, SameBedLovin, NoRandomRelations, RomanceTweaks, ConsensualIncest),
-            new FeatureGroup("Colony", ShelfNoSlowdown, ShelfAcceptAll, NoMapEdgeLimit, CustomMapSize, PowerOnDemand, ReplaceStuff, GloomyWallReplace, RoomFood, MeatOptimization, SinglePlantTexture, RoofedScanning, NoFloorInfestation, EggSacTargeting, BenchApparelRepair, IngredientPlaceFix, LitterDecay, MultiHaul, RealisticRooms, BetterWorkbench, GeneRipper, MultiReinstall, MultiCopy, RebuildBills, WorkbenchLink, InstalledPartsCount, WorkRouteOrder, SurgeryManager, MiningExpedition, GravshipNoRange, GravshipLaunchSiteExpiry, AnchorDeparture, LandOverWallAttachments, GravshipLandAdjacent, StackLimit),
+            new FeatureGroup("Colony", ShelfNoSlowdown, ShelfAcceptAll, NoMapEdgeLimit, CustomMapSize, PowerOnDemand, ReplaceStuff, GloomyWallReplace, RoomFood, MeatOptimization, SinglePlantTexture, RoofedScanning, NoFloorInfestation, EggSacTargeting, BenchApparelRepair, IngredientPlaceFix, LitterDecay, MultiHaul, IngredientBatch, RealisticRooms, BillTools, GeneRipper, MultiReinstall, MultiCopy, RebuildBills, WorkbenchLink, InstalledPartsCount, WorkRouteOrder, SurgeryManager, MiningExpedition, GravshipNoRange, GravshipLaunchSiteExpiry, AnchorDeparture, LandOverWallAttachments, GravshipLandAdjacent, StackLimit),
             new FeatureGroup("Interface", MessagePlacement, HealthCardSorting, DamageIndicators, LetterStackCleaner, SmartSpeed, TpsDisplay, SaveHotkey, DragSelect, GeneAssistant, TechprintTradeHighlight, OrderTools, NoBeaconAlert),
             new FeatureGroup("Pawn", HairUnderHats, HiddenBionicEyes, EquipmentDurability, QualityDurability, WeaponPair, CloseThreatFirst, EndlessGrowth, NoGrowthNickname, RpgLevelUp, BirthAgeByLifespan, CalmMoveSpeed, BetterHearing, SleepLimits, ImplantsOnAddedParts, NoEmpBrainShock, PolicyWeapons),
             new FeatureGroup("Ideology", AllSpecialistsCanWork, RolesUntiedToMemes, NoIdeologyLimits, AutoCastSpecialistCommands, FasterBiosculpter),
@@ -138,7 +139,7 @@ namespace Yuudong2Mod
         public static readonly HashSet<string> WithDetails = new HashSet<string>
         {
             HairUnderHats, CustomMapSize, NoIdeologyLimits, RoomFood, MeatOptimization, DamageIndicators, LetterStackCleaner,
-            SmartSpeed, EndlessGrowth, AutoCastSpecialistCommands, RomanceTweaks, RpgLevelUp, GeneAssistant, RealisticRooms, BetterWorkbench, GeneRipper, TradeStockBoost, FactionWar, LitterDecay, EnemyGravship, StackLimit, GravshipLaunchSiteExpiry, QualityDurability, UnlimitedThreatScale,
+            SmartSpeed, EndlessGrowth, AutoCastSpecialistCommands, RomanceTweaks, RpgLevelUp, GeneAssistant, RealisticRooms, BillTools, GeneRipper, TradeStockBoost, FactionWar, LitterDecay, EnemyGravship, StackLimit, GravshipLaunchSiteExpiry, QualityDurability, UnlimitedThreatScale,
         };
 
         public static bool Enabled(string feature)
@@ -403,7 +404,7 @@ namespace Yuudong2Mod
             Scribe_Values.Look(ref geneRipperHours, "geneRipperHours", 24);
             Scribe_Values.Look(ref geneRipperBlendChance, "geneRipperBlendChance", 0.5f);
 
-            BetterWorkbenchUtility.ExposeSettings();
+            Scribe_Values.Look(ref BillToolsUtility.AutoOpenTab, "bwmExpandBillsTab", true);
 
             Scribe_Values.Look(ref geneOverrideSorting, "geneOverrideSorting", true);
             Scribe_Values.Look(ref geneSinglesFirst, "geneSinglesFirst", true);
@@ -632,8 +633,13 @@ namespace Yuudong2Mod
                 case Features.RealisticRooms:
                     RealisticRoomsUtility.DrawSettings(body, settings);
                     break;
-                case Features.BetterWorkbench:
-                    BetterWorkbenchUtility.DrawSettings(body);
+                case Features.BillTools:
+                    {
+                        Listing_Standard billTools = new Listing_Standard();
+                        billTools.Begin(body);
+                        billTools.CheckboxLabeled("Yuudong2.BillTools.AutoOpenTab".Translate(), ref BillToolsUtility.AutoOpenTab, "Yuudong2.BillTools.AutoOpenTabDesc".Translate());
+                        billTools.End();
+                    }
                     break;
                 case Features.GeneRipper:
                     GeneRipperUtility.DrawSettings(body, settings);

@@ -61,10 +61,7 @@ namespace Yuudong2Mod
 
             Try(nameof(TraitDegreeFix), () => TraitDegreeFix.Apply(harmony));
 
-            if (AppliedFeatures.Contains(Features.BetterWorkbench))
-            {
-                Try(Features.BetterWorkbench, () => BetterWorkbenchUtility.Initialize(harmony));
-            }
+            WhenEnabled(Features.InstalledPartsCount, AwayPawnRegistry.AddComps);
 
             // 다른 모드가 있을 때만 거는 호환 패치
             if (AppliedFeatures.Contains(Features.AutoCastSpecialistCommands))

@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Reflection;
 using System.Reflection.Emit;
 using HarmonyLib;
-using ImprovedWorkbenches;
 using RimWorld;
 using Verse;
 
@@ -11,10 +10,10 @@ namespace Yuudong2Mod
 {
     // 제작 지시서의 "장착 중인 것 포함"이 정착민이 어디에 있든(다른 맵, 캐러밴, 비행 중인 중력부양선, 퀘스트로 빌려준 정착민) 센다.
     // - 무기·옷·소지품: 바닐라는 지시서가 있는 맵에 서 있는 정착민 것만 센다. 나머지 정착민 것을 더한다.
-    //   BWM "자리 비운 정착민 것도 세기"는 중력부양선이 내린 맵을 게임이 정착지로 봐서 그 맵에 내린 정착민을 빼먹으므로 이걸로 대신한다.
+    //   퀘스트로 빌려준 정착민처럼 월드 폰 목록에 있는 정착민은 AwayPawns.cs가 기억한 출신 맵으로 찾는다.
     // - 신체 부위(생체공학·EPOE 부품 등): 모든 정착민 몸에 이식된 같은 부품을 센다. 바닐라는 몸에 붙은 부품을 아예 세지 않는다.
     //   타고난 장기는 상태 이상이 아니어서 세지 않는다. 몸에 붙은 부품에는 품질·내구도 필터를 적용할 수 없어 필터와 상관없이 센다.
-    // 동물·메카노이드 등은 BWM 설정대로 이 맵의 것만 센다.
+    // 동물·메카노이드 등은 이 맵에 있는 것의 몸에 이식된 부품만 센다.
     internal static class InstalledPartsCountUtility
     {
         private static HashSet<ThingDef> bodyPartDefs;
@@ -49,28 +48,24 @@ namespace Yuudong2Mod
                 return 0;
             }
 
-            // BWM 추가 제품 필터로 여러 종류를 함께 세는 지시서는 그 종류도 센다.
+            // 작업 지시서 도구의 "함께 셀 물건"으로 여러 종류를 함께 세는 지시서는 그 종류도 센다.
             Products.Clear();
             Products.Add(mainProduct);
             Colonists.Clear();
             Colonists.UnionWith(PawnsFinder.AllMapsCaravansAndTravellingTransporters_Alive_FreeColonists);
-            bool bwm = Yuudong2Mod.AppliedFeatures.Contains(Features.BetterWorkbench);
-            if (bwm)
+            ThingFilter extra = Yuudong2Mod.AppliedFeatures.Contains(Features.BillTools) ? BillToolsUtility.AlsoCount(bill) : null;
+            if (extra != null)
             {
-                ThingFilter extra = Main.Instance.GetExtendedBillDataStorage().GetExtendedDataFor(bill)?.ProductAdditionalFilter;
-                if (extra != null)
-                {
-                    Products.UnionWith(extra.AllowedThingDefs);
-                }
+                Products.UnionWith(extra.AllowedThingDefs);
+            }
 
-                // 월드 폰 목록에 있어 위 목록에 안 잡히는 정착민(퀘스트로 빌려준 정착민 등)
-                List<Pawn> away = AwayPawnRegistry.PawnsAwayFrom(map);
-                for (int i = 0; i < away.Count; i++)
+            // 월드 폰 목록에 있어 위 목록에 안 잡히는 정착민(퀘스트로 빌려준 정착민 등)
+            List<Pawn> away = AwayPawnRegistry.PawnsAwayFrom(map);
+            for (int i = 0; i < away.Count; i++)
+            {
+                if (away[i].IsFreeColonist)
                 {
-                    if (away[i].IsFreeColonist)
-                    {
-                        Colonists.Add(away[i]);
-                    }
+                    Colonists.Add(away[i]);
                 }
             }
 
@@ -80,7 +75,7 @@ namespace Yuudong2Mod
                 bool bodyPart = IsBodyPart(product);
                 foreach (Pawn pawn in Colonists)
                 {
-                    // 이 맵에 서 있는 정착민의 무기·옷·소지품은 바닐라와 BWM이 이미 셌다.
+                    // 이 맵에 서 있는 정착민의 무기·옷·소지품은 바닐라와 작업 지시서 도구가 이미 셌다.
                     if (!(pawn.Spawned && pawn.Map == map))
                     {
                         count += CountCarried(pawn, counter, bill, product);
@@ -92,7 +87,7 @@ namespace Yuudong2Mod
                     }
                 }
 
-                if (bodyPart && bwm && Main.Instance.ShouldCountCarriedByNonHumans())
+                if (bodyPart)
                 {
                     count += CountIn(map.mapPawns.SpawnedColonyAnimals, product);
                     count += CountIn(map.mapPawns.SpawnedColonyMechs, product);

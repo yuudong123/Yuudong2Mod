@@ -70,6 +70,8 @@ namespace Yuudong2Test
             ("shuttle traders", ShuttleTradersProbe),
             ("space support", SpaceSupportProbe),
             ("workbench link", WorkbenchLinkProbe),
+            ("ingredient batch", IngredientBatchProbe),
+            ("bill tools", BillToolsProbe),
             // 맵을 바꾸므로 항상 마지막에 둔다.
             ("gravship replace stuff", GravshipReplace),
         };
@@ -3402,6 +3404,215 @@ namespace Yuudong2Test
         }
 
         // 중력선 착륙: 우주 맵에서 지면과 맞닿기만 해도 연결된 것으로 본다.
+        // 작업 지시서 도구: 함께 셀 물건 세기·저장·복제, 모두 복사·붙여넣기, 다시 시작 개수 표시, 고르면 지시서 탭 열기.
+        private static void BillToolsProbe(StringBuilder sb)
+        {
+            int bad = 0;
+            void Check(bool ok, string text)
+            {
+                bad += ok ? 0 : 1;
+                sb.AppendLine($"{(ok ? "ok  " : "FAIL")} {text}");
+            }
+
+            if (!Yuudong2Mod.Yuudong2Mod.AppliedFeatures.Contains(Features.BillTools))
+            {
+                sb.AppendLine("skipped: feature not applied");
+                return;
+            }
+
+            Map map = Find.CurrentMap ?? Find.AnyPlayerHomeMap;
+            Check(Find.World.GetComponent<ImprovedWorkbenches.ExtendedBillDataStorage>() != null, "old Better Workbench world component still loads (stub)");
+            ThingDef spotDef = DefDatabase<ThingDef>.GetNamed("CraftingSpot");
+            List<IntVec3> free = map.AllCells.Where(c => c.Standable(map) && c.GetThingList(map).Count == 0 && c.GetTerrain(map) != TerrainDefOf.Space).OrderBy(c => (c - map.Center).LengthHorizontalSquared).Take(40).ToList();
+            List<Thing> made = new List<Thing>();
+            Building_WorkTable Spot(IntVec3 at)
+            {
+                Thing spot = ThingMaker.MakeThing(spotDef);
+                spot.SetFaction(Faction.OfPlayer);
+                GenSpawn.Spawn(spot, at, map);
+                made.Add(spot);
+                return (Building_WorkTable)spot;
+            }
+
+            try
+            {
+                Building_WorkTable a = Spot(free[0]), b = Spot(free.First(c => c.DistanceTo(free[0]) > 3f));
+                RecipeDef recipe = spotDef.AllRecipes.First(r => r.AvailableNow && r.specialProducts == null && r.products?.Count == 1);
+                Bill_Production bill = (Bill_Production)recipe.MakeNewBill();
+                bill.repeatMode = BillRepeatModeDefOf.TargetCount;
+                bill.targetCount = 500;
+                a.billStack.AddBill(bill);
+                ThingDef other = ThingDefOf.Plasteel;
+                int before = recipe.WorkerCounter.CountProducts(bill);
+                ThingFilter filter = new ThingFilter();
+                filter.SetAllow(other, true);
+                BillToolsUtility.SetAlsoCount(bill, filter);
+                int plasteel = map.resourceCounter.GetCount(other);
+                Thing pile = ThingMaker.MakeThing(other);
+                pile.stackCount = 37;
+                GenSpawn.Spawn(pile, free.Last(), map);
+                made.Add(pile);
+                int after = recipe.WorkerCounter.CountProducts(bill);
+                Check(after - before >= 37 && after - before <= plasteel + 37, $"also count adds plasteel: {recipe.products[0].thingDef.defName} {before} → {after} (plasteel in storage {plasteel}, +37 on the floor)");
+                string saved = Scribe.saver.DebugOutputFor(bill);
+                Check(saved.Contains("productFilter") && saved.Contains("Plasteel"), "also count is saved inside the bill (productFilter)");
+                Bill_Production clone = (Bill_Production)bill.Clone();
+                Check(BillToolsUtility.AlsoCount(clone)?.Allows(other) == true && BillToolsUtility.AlsoCount(clone) != filter, "cloning a bill copies its also-count filter");
+                bill.pauseWhenSatisfied = true;
+                bill.unpauseWhenYouHave = 7;
+                Check(bill.RepeatInfoText.StartsWith("(7) "), $"pausing target shows the restart count: {bill.RepeatInfoText}");
+
+                Bill_Production second = (Bill_Production)recipe.MakeNewBill();
+                a.billStack.AddBill(second);
+                BillToolsUtility.CopyAll(a);
+                a.billStack.Delete(second);
+                int pasted = BillToolsUtility.PasteAll(b);
+                Check(pasted == 2 && b.billStack.Count == 2 && BillToolsUtility.AlsoCount((Bill_Production)b.billStack.Bills[0])?.Allows(other) == true, $"copy all then paste all: pasted {pasted}, B has {b.billStack.Count}, settings kept even after deleting the original");
+
+                Find.Selector.ClearSelection();
+                MainTabWindow_Inspect inspect = (MainTabWindow_Inspect)MainButtonDefOf.Inspect.TabWindow;
+                inspect.OpenTabType = null;
+                Find.Selector.Select(b, playSound: false);
+                Check(inspect.OpenTabType == typeof(ITab_Bills), $"selecting a workbench opens the bills tab: {inspect.OpenTabType?.Name}");
+                Find.Selector.ClearSelection();
+            }
+            finally
+            {
+                foreach (Thing thing in made)
+                {
+                    if (!thing.Destroyed)
+                    {
+                        thing.Destroy();
+                    }
+                }
+            }
+
+            sb.AppendLine(bad == 0 ? "PASS" : $"FAIL: {bad}");
+        }
+
+        // 재료 한 번에 가져오기: 제작 자리 하나와 양쪽에 강철·나무 더미를 놓고 새 정착민에게 작업대 일을 시킨다.
+        // 두 재료가 동시에 소지품에 들어 있다가 작업대 옆에 둘 다 놓여야 한다. 중간에 일이 끊기면 소지품 비우기가 켜져야 한다.
+        private static void IngredientBatchProbe(StringBuilder sb)
+        {
+            int bad = 0;
+            void Check(bool ok, string text)
+            {
+                bad += ok ? 0 : 1;
+                sb.AppendLine($"{(ok ? "ok  " : "FAIL")} {text}");
+            }
+
+            if (!Yuudong2Mod.Yuudong2Mod.AppliedFeatures.Contains(Features.IngredientBatch))
+            {
+                sb.AppendLine("skipped: feature not applied");
+                return;
+            }
+
+            Map map = Find.CurrentMap ?? Find.AnyPlayerHomeMap;
+            ThingDef spotDef = DefDatabase<ThingDef>.GetNamed("CraftingSpot");
+            IntVec3 center = IntVec3.Invalid;
+            foreach (IntVec3 cell in map.AllCells.OrderBy(x => (x - map.Center).LengthHorizontalSquared))
+            {
+                if (GenRadial.RadialCellsAround(cell, 7f, true).All(x => x.InBounds(map) && x.Standable(map) && x.GetThingList(map).Count == 0 && x.GetTerrain(map) != TerrainDefOf.Space && x.GetRoom(map) == cell.GetRoom(map)))
+                {
+                    center = cell;
+                    break;
+                }
+            }
+
+            if (!center.IsValid)
+            {
+                sb.AppendLine("skipped: no free 7-cell area");
+                return;
+            }
+
+            List<Thing> made = new List<Thing>();
+            T Make<T>(ThingDef def, IntVec3 at, int count = 1, ThingDef stuff = null) where T : Thing
+            {
+                Thing thing = ThingMaker.MakeThing(def, stuff);
+                thing.stackCount = count;
+                GenSpawn.Spawn(thing, at, map);
+                made.Add(thing);
+                return (T)thing;
+            }
+
+            int errorsBefore = TestRunner.TickErrors.Count, warningsBefore = TestRunner.TickWarnings.Count;
+            Building_WorkTable spot = Make<Building_WorkTable>(spotDef, center);
+            spot.SetFaction(Faction.OfPlayer);
+            Pawn pawn = PawnGenerator.GeneratePawn(PawnKindDefOf.Colonist, Faction.OfPlayer);
+            GenSpawn.Spawn(pawn, center + new IntVec3(0, 0, 2), map);
+            made.Add(pawn);
+            try
+            {
+                Job MakeJob(out Thing steel, out Thing wood)
+                {
+                    steel = Make<Thing>(ThingDefOf.Steel, center + new IntVec3(5, 0, 0), 20);
+                    wood = Make<Thing>(ThingDefOf.WoodLog, center + new IntVec3(-5, 0, 1), 20);
+                    Bill bill = spotDef.AllRecipes.First(r => r.AvailableNow).MakeNewBill();
+                    spot.billStack.AddBill(bill);
+                    Job job = JobMaker.MakeJob(JobDefOf.DoBill, spot);
+                    job.targetQueueB = new List<LocalTargetInfo> { steel, wood };
+                    job.countQueue = new List<int> { 15, 20 };
+                    job.haulMode = HaulMode.ToCellNonStorage;
+                    job.bill = bill;
+                    return job;
+                }
+
+                // 작업대에서 바닐라가 소지품의 재료를 같은 틱에 손으로 옮기므로 든 것까지 센다.
+                int Gathered() => pawn.inventory.innerContainer.Concat(new[] { pawn.carryTracker.CarriedThing }).Where(t => t != null && (t.def == ThingDefOf.Steel || t.def == ThingDefOf.WoodLog)).Select(t => t.def).Distinct().Count();
+
+                // 1. 끝까지: 둘 다 소지품에 담았다가 작업대 옆에 놓는다.
+                Job first = MakeJob(out Thing steel1, out Thing wood1);
+                pawn.jobs.StartJob(first, JobCondition.InterruptForced);
+                int most = 0, ticks = 0;
+                for (; ticks < 3000 && pawn.CurJob == first && (first.placedThings?.Count ?? 0) < 2; ticks++)
+                {
+                    Find.TickManager.DoSingleTick();
+                    most = Math.Max(most, Gathered());
+                }
+
+                List<ThingCountClass> placed = first.placedThings ?? new List<ThingCountClass>();
+                Check(most == 2, $"steel and wood were held at the same time (kinds at once: {most})");
+                Check(placed.Count == 2 && placed.All(t => t.thing.Spawned && t.thing.Position.InHorDistOf(center, 2.5f)), $"both placed by the workbench after {ticks} ticks: {string.Join(", ", placed.Select(t => $"{t.thing.def.defName} x{t.Count} at {t.thing.PositionHeld}"))}");
+                Check(placed.FirstOrDefault(t => t.thing.def == ThingDefOf.Steel)?.Count == 15 && steel1.Spawned && steel1.stackCount == 5, $"only the needed steel was taken: placed 15, left on the floor {steel1.stackCount}");
+                Check(!pawn.inventory.innerContainer.Any(t => t.def == ThingDefOf.Steel || t.def == ThingDefOf.WoodLog), "nothing left in the inventory");
+                pawn.jobs.EndCurrentJob(JobCondition.InterruptForced);
+                foreach (ThingCountClass t in placed)
+                {
+                    made.Add(t.thing);
+                }
+
+                // 2. 하나만 담은 뒤 끊으면 소지품 비우기가 켜진다.
+                pawn.inventory.UnloadEverything = false;
+                Job second = MakeJob(out Thing _, out Thing _);
+                pawn.jobs.StartJob(second, JobCondition.InterruptForced);
+                for (int i = 0; i < 3000 && pawn.CurJob == second && Gathered() == 0; i++)
+                {
+                    Find.TickManager.DoSingleTick();
+                }
+
+                bool had = Gathered() > 0;
+                pawn.jobs.EndCurrentJob(JobCondition.InterruptForced);
+                Check(had && pawn.inventory.UnloadEverything, $"interrupted after gathering: unload flagged {pawn.inventory.UnloadEverything}");
+                Check(TestRunner.TickErrors.Count == errorsBefore && TestRunner.TickWarnings.Count == warningsBefore, $"no errors or warnings: {TestRunner.TickErrors.Count - errorsBefore} errors, {TestRunner.TickWarnings.Count - warningsBefore} warnings");
+                foreach (string message in TestRunner.TickErrors.Skip(errorsBefore).Concat(TestRunner.TickWarnings.Skip(warningsBefore)))
+                {
+                    sb.AppendLine("    log: " + message.Split('\n')[0]);
+                }
+            }
+            finally
+            {
+                foreach (Thing thing in made)
+                {
+                    if (!thing.Destroyed)
+                    {
+                        thing.Destroy();
+                    }
+                }
+            }
+
+            sb.AppendLine(bad == 0 ? "PASS" : $"FAIL: {bad}");
+        }
+
         // 작업대 연결: 조각 작업대 셋을 잠깐 지어 묶고, 합치기·추가·삭제·순서·설정·반복 횟수·목표 개수·저장·재건·중력선 이동을 본다. 끝나면 지운다.
         private static void WorkbenchLinkProbe(StringBuilder sb)
         {

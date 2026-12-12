@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using HarmonyLib;
-using ImprovedWorkbenches;
 using RimWorld;
 using RimWorld.Planet;
 using UnityEngine;
@@ -21,7 +20,7 @@ namespace Yuudong2Mod
     //  - 목록을 직접 고쳐 순서를 바꾸는 모드에서 순서가 되돌아갔다 → 순서가 바뀐 작업대를 따른다.
     //  - "X개가 될 때까지"를 여러 작업대가 동시에 시작해 목표를 넘겼다 → 다른 작업대에서 만드는 양까지 센다.
     //  - 중력선이 뜨면 작업대가 맵에서 빠지며 연결이 풀렸다 → 배에 실려 가는 동안은 유지한다.
-    //  - 작업대 관리 개선의 추가 설정(제품 거르기, 자리 비운 정착민 세기, 이름)이 퍼지지 않았다 → 함께 맞춘다.
+    //  - 작업 지시서 도구의 "함께 셀 물건"도 함께 맞춘다.
     //  - 설정 비교를 10프레임마다 모든 무리에 돌렸다 → 선택한 작업대와 열린 설정 창의 무리만 자주 보고 나머지는 250틱마다.
     //  - 부서져 자동 재건된 작업대는 연결이 끊긴 채였다 → 다시 지으면 원래 무리로 돌아간다.
     public class WorkbenchLinkStorage : WorldComponent
@@ -816,7 +815,7 @@ namespace Yuudong2Mod
         }
     }
 
-    // 지시서의 플레이어 설정: Bill.Clone과 Bill_Production.Clone이 옮기는 필드에 작업대 관리 개선의 추가 설정을 더한 것.
+    // 지시서의 플레이어 설정: Bill.Clone과 Bill_Production.Clone이 옮기는 필드에 작업 지시서 도구의 "함께 셀 물건"을 더한 것.
     // 만들다 만 물건, 재료 찾기 대기 같은 진행 상태는 사본마다 따로 둔다.
     internal static class WorkbenchLinkSettings
     {
@@ -831,7 +830,7 @@ namespace Yuudong2Mod
         private static readonly AccessTools.FieldRef<ThingFilter, HashSet<ThingDef>> allowedDefs = AccessTools.FieldRefAccess<ThingFilter, HashSet<ThingDef>>("allowedDefs");
         private static readonly AccessTools.FieldRef<ThingFilter, List<SpecialThingFilterDef>> disallowedSpecialFilters = AccessTools.FieldRefAccess<ThingFilter, List<SpecialThingFilterDef>>("disallowedSpecialFilters");
 
-        private static ExtendedBillDataStorage Extended => Features.Enabled(Features.BetterWorkbench) ? ImprovedWorkbenches.Main.Instance?.GetExtendedBillDataStorage() : null;
+        private static bool BillTools => Features.Enabled(Features.BillTools);
 
         // 할당 없는 해시라 몇 프레임마다 돌려도 된다. counts=false면 남은 횟수와 일시정지를 뺀다(묶을 때 같은 지시서 찾기).
         public static int Stamp(Bill bill, bool counts)
@@ -874,12 +873,9 @@ namespace Yuudong2Mod
                 hash.Add(storeGroup(p));
                 hash.Add(includeGroup(p));
                 hash.Add(playerCustomName(p));
-                ExtendedBillData extended = Extended?.GetExtendedDataFor(p);
-                if (extended != null)
+                if (BillTools)
                 {
-                    hash.Add(extended.CountAway);
-                    hash.Add(extended.Name);
-                    hash.Add(FilterStamp(extended.ProductAdditionalFilter));
+                    hash.Add(FilterStamp(BillToolsUtility.AlsoCount(p)));
                 }
             }
 
@@ -926,32 +922,14 @@ namespace Yuudong2Mod
             CopyExtended(from, to);
         }
 
+        // 작업 지시서 도구의 "함께 셀 물건".
         public static void CopyExtended(Bill from, Bill to)
         {
-            ExtendedBillDataStorage storage = Extended;
-            if (storage == null || !(from is Bill_Production source) || !(to is Bill_Production target))
+            if (BillTools && from is Bill_Production source && to is Bill_Production target
+                && FilterStamp(BillToolsUtility.AlsoCount(source)) != FilterStamp(BillToolsUtility.AlsoCount(target)))
             {
-                return;
+                BillToolsUtility.CopyAlsoCount(source, target);
             }
-
-            ExtendedBillData data = storage.GetExtendedDataFor(source);
-            ExtendedBillData other = storage.GetExtendedDataFor(target);
-            if (data == null && other == null)
-            {
-                return;
-            }
-
-            if (data == null)
-            {
-                data = storage.GetOrCreateExtendedDataFor(source);
-            }
-
-            if (other != null && other.CountAway == data.CountAway && other.Name == data.Name && FilterStamp(other.ProductAdditionalFilter) == FilterStamp(data.ProductAdditionalFilter))
-            {
-                return;
-            }
-
-            storage.GetOrCreateExtendedDataFor(target)?.CloneFrom(data, cloneName: true);
         }
 
         private static int FilterStamp(ThingFilter filter)
